@@ -1,0 +1,5531 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#FAF7F2">
+    <title>Function · 可以复用的代码</title>
+    <style>
+        /* ============================================================
+           01. 设计变量与基础样式
+           ============================================================ */
+        :root {
+            --cream: #FAF7F2;
+            --cream-2: #F5F0E8;
+            --cream-3: #EEE7DC;
+            --paper: #FFFDFA;
+            --white: #FFFFFF;
+            --ink: #3C3833;
+            --ink-soft: #544E46;
+            --muted: #786F64;
+            --muted-2: #8B8175;
+            --line: #E9E2D8;
+            --line-strong: #DCD3C6;
+
+            --blue: #8FA6B2;
+            --blue-deep: #617883;
+            --blue-wash: #EEF2F4;
+            --green: #9CAF9A;
+            --green-deep: #657A63;
+            --green-wash: #EEF3EC;
+            --orange: #C9A38F;
+            --orange-deep: #936D59;
+            --orange-wash: #F7EEE8;
+            --purple: #A79BB0;
+            --purple-deep: #75687F;
+            --purple-wash: #F1EDF3;
+
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+            --font-mono: "SFMono-Regular", "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", monospace;
+
+            --shadow-xs: 0 1px 2px rgba(60, 56, 51, 0.04), 0 2px 8px rgba(60, 56, 51, 0.03);
+            --shadow-sm: 0 1px 2px rgba(60, 56, 51, 0.04), 0 8px 24px rgba(60, 56, 51, 0.045);
+            --shadow-md: 0 2px 4px rgba(60, 56, 51, 0.05), 0 16px 40px rgba(60, 56, 51, 0.07);
+            --shadow-button: 0 2px 0 rgba(214, 204, 192, 0.82), 0 5px 14px rgba(60, 56, 51, 0.055);
+            --shadow-button-hover: 0 4px 0 rgba(208, 196, 183, 0.68), 0 10px 22px rgba(60, 56, 51, 0.085);
+            --shadow-button-active: 0 1px 0 rgba(214, 204, 192, 0.82), 0 2px 5px rgba(60, 56, 51, 0.05);
+
+            --radius: 24px;
+            --radius-md: 18px;
+            --radius-sm: 13px;
+            --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+            --maxw: 1120px;
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            color: var(--ink);
+            font-family: var(--font-sans);
+            font-size: 16px;
+            line-height: 1.7;
+            background:
+                radial-gradient(1000px 700px at 10% -8%, #FFFDF9 0%, rgba(255, 253, 249, 0) 62%),
+                radial-gradient(900px 600px at 100% 8%, #F1EADF 0%, rgba(241, 234, 223, 0) 58%),
+                var(--cream);
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            text-rendering: optimizeLegibility;
+        }
+
+        button,
+        input,
+        textarea {
+            font: inherit;
+        }
+
+        button {
+            color: inherit;
+            cursor: pointer;
+        }
+
+        button,
+        input,
+        textarea {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        code,
+        pre,
+        .mono {
+            font-family: var(--font-mono);
+        }
+
+        a {
+            color: inherit;
+        }
+
+        h1,
+        h2,
+        h3,
+        h4,
+        p {
+            margin-top: 0;
+        }
+
+        ::selection {
+            color: var(--ink);
+            background: #E7DED1;
+        }
+
+        :focus-visible {
+            outline: 2px solid #8C8174;
+            outline-offset: 3px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        .skip-link {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            z-index: 200;
+            padding: 10px 16px;
+            color: var(--ink);
+            background: var(--white);
+            border: 1px solid var(--line-strong);
+            border-radius: 10px;
+            box-shadow: var(--shadow-sm);
+            transform: translateY(-160%);
+            transition: transform 0.2s ease;
+        }
+
+        .skip-link:focus {
+            transform: translateY(0);
+        }
+
+        /* ============================================================
+           02. 视图切换与通用动画
+           ============================================================ */
+        .view {
+            display: none;
+        }
+
+        .view.is-active {
+            display: block;
+            animation: viewIn 0.48s var(--ease) both;
+        }
+
+        .view.is-leaving {
+            display: block;
+            pointer-events: none;
+            animation: viewOut 0.23s ease both;
+        }
+
+        @keyframes viewIn {
+            from {
+                opacity: 0;
+                transform: translateY(13px) scale(0.997);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes viewOut {
+            from {
+                opacity: 1;
+                transform: translateY(0);
+            }
+            to {
+                opacity: 0;
+                transform: translateY(-8px);
+            }
+        }
+
+        @keyframes contentIn {
+            from {
+                opacity: 0;
+                transform: translateY(7px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes softIn {
+            from {
+                opacity: 0;
+                transform: translateY(5px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        @keyframes popIn {
+            0% {
+                opacity: 0;
+                transform: scale(0.94);
+            }
+            62% {
+                opacity: 1;
+                transform: scale(1.025);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        @keyframes floatSymbol {
+            0% {
+                transform: translate3d(0, -9px, 0) rotate(-1.5deg);
+            }
+            100% {
+                transform: translate3d(0, 15px, 0) rotate(1.5deg);
+            }
+        }
+
+        .reveal {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .view.is-active .reveal {
+            animation: cardIn 0.62s var(--ease) both;
+            animation-delay: var(--delay, 0s);
+        }
+
+        @keyframes cardIn {
+            from {
+                opacity: 0;
+                transform: translateY(18px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .swap-target {
+            transition:
+                opacity 0.18s ease,
+                transform 0.18s ease;
+        }
+
+        .swap-target.is-leaving {
+            opacity: 0;
+            transform: translateY(7px);
+        }
+
+        .swap-target.is-entering {
+            animation: contentIn 0.42s var(--ease) both;
+        }
+
+        .soft-update {
+            animation: softIn 0.36s var(--ease) both;
+        }
+
+        /* ============================================================
+           03. 按钮手感
+           ============================================================ */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 44px;
+            padding: 10px 16px;
+            color: var(--ink);
+            font-family: var(--font-sans);
+            font-size: 14px;
+            font-weight: 650;
+            line-height: 1.2;
+            text-align: center;
+            text-decoration: none;
+            background: linear-gradient(180deg, #FFFEFC 0%, #FFFBF6 100%);
+            border: 1px solid var(--line-strong);
+            border-radius: 12px;
+            box-shadow: var(--shadow-button);
+            transition:
+                transform 0.18s var(--ease),
+                box-shadow 0.18s var(--ease),
+                background 0.18s ease,
+                border-color 0.18s ease,
+                opacity 0.18s ease;
+            user-select: none;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            background: var(--white);
+            border-color: #CDC2B3;
+            box-shadow: var(--shadow-button-hover);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(1px);
+            box-shadow: var(--shadow-button-active);
+        }
+
+        .btn:disabled {
+            opacity: 0.42;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-primary {
+            color: #332F2A;
+            font-weight: 750;
+            background: linear-gradient(180deg, #FFFDF9 0%, #F5EEE4 100%);
+            border-color: #C9BDAD;
+            box-shadow: 0 2px 0 rgba(184, 171, 156, 0.5), 0 8px 20px rgba(60, 56, 51, 0.075);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: linear-gradient(180deg, #FFFFFF 0%, #F8F2E9 100%);
+            border-color: #B9AC9B;
+            box-shadow: 0 4px 0 rgba(184, 171, 156, 0.34), 0 12px 26px rgba(60, 56, 51, 0.1);
+        }
+
+        .btn-small {
+            min-height: 40px;
+            padding: 8px 13px;
+            font-size: 13px;
+            border-radius: 10px;
+        }
+
+        .btn-quiet {
+            color: var(--ink-soft);
+            background: rgba(255, 255, 255, 0.72);
+            border-color: var(--line);
+        }
+
+        .actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .actions .btn {
+            flex: 0 1 auto;
+        }
+
+        /* ============================================================
+           04. 首页
+           ============================================================ */
+        .home {
+            position: relative;
+            min-height: 100vh;
+            min-height: 100svh;
+            overflow: hidden;
+        }
+
+        .home::before {
+            position: absolute;
+            top: -22%;
+            left: 50%;
+            width: min(920px, 120vw);
+            height: min(920px, 120vw);
+            content: "";
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 67%);
+            transform: translateX(-50%);
+            pointer-events: none;
+        }
+
+        .floaters {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        .floater {
+            position: absolute;
+            color: #8B8072;
+            font-family: var(--font-mono);
+            font-size: clamp(15px, 2vw, 24px);
+            letter-spacing: 0.03em;
+            opacity: 0.15;
+            animation: floatSymbol var(--dur, 14s) ease-in-out var(--delay, 0s) infinite alternate;
+        }
+
+        .floater.f1 {
+            top: 19%;
+            left: 8%;
+        }
+
+        .floater.f2 {
+            top: 25%;
+            right: 9%;
+            font-size: clamp(13px, 1.8vw, 21px);
+        }
+
+        .floater.f3 {
+            bottom: 22%;
+            left: 11%;
+            font-size: clamp(14px, 1.8vw, 21px);
+        }
+
+        .floater.f4 {
+            right: 8%;
+            bottom: 17%;
+        }
+
+        .floater.f5 {
+            top: 51%;
+            left: 4%;
+            font-size: 13px;
+            opacity: 0.11;
+        }
+
+        .floater.f6 {
+            right: 3%;
+            bottom: 41%;
+            font-size: 13px;
+            opacity: 0.1;
+        }
+
+        .home-shell {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            max-width: 740px;
+            min-height: 100vh;
+            min-height: 100svh;
+            margin: 0 auto;
+            padding: clamp(22px, 3.4vw, 38px) clamp(20px, 5vw, 36px) 24px;
+        }
+
+        .home-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 650;
+            letter-spacing: 0.13em;
+            animation: contentIn 0.65s var(--ease) both;
+        }
+
+        .home-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .brand-mark {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: #AAA093;
+            border-radius: 50%;
+            box-shadow: 0 0 0 4px rgba(170, 160, 147, 0.13);
+        }
+
+        .home-chapter {
+            padding: 4px 9px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            background: rgba(255, 255, 255, 0.62);
+            border: 1px solid var(--line);
+            border-radius: 99px;
+        }
+
+        .home-main {
+            margin: auto 0;
+            padding: clamp(48px, 8vh, 82px) 0 clamp(36px, 6vh, 58px);
+        }
+
+        .eyebrow {
+            margin-bottom: 13px;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 650;
+            letter-spacing: 0.22em;
+            text-transform: uppercase;
+        }
+
+        .home-main > .eyebrow {
+            animation: contentIn 0.65s var(--ease) 0.06s both;
+        }
+
+        .home-title {
+            margin-bottom: 14px;
+            color: var(--ink);
+            font-size: clamp(3.8rem, 12vw, 7.15rem);
+            font-weight: 720;
+            line-height: 0.93;
+            letter-spacing: -0.07em;
+            animation: contentIn 0.75s var(--ease) 0.1s both;
+        }
+
+        .home-sub {
+            max-width: 430px;
+            margin-bottom: 0;
+            color: var(--muted);
+            font-size: clamp(0.95rem, 1.7vw, 1.08rem);
+            line-height: 1.75;
+            animation: contentIn 0.7s var(--ease) 0.17s both;
+        }
+
+        .home-menu {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin-top: clamp(30px, 5vh, 44px);
+        }
+
+        .module-link {
+            position: relative;
+            display: grid;
+            grid-template-columns: 46px minmax(0, 1fr) 34px;
+            gap: 15px;
+            align-items: center;
+            width: 100%;
+            min-height: 78px;
+            padding: 14px 16px;
+            color: var(--ink);
+            text-align: left;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(226, 217, 206, 0.98);
+            border-radius: 18px;
+            box-shadow: var(--shadow-button);
+            animation: contentIn 0.62s var(--ease) both;
+            animation-delay: calc(0.22s + var(--i, 0) * 0.065s);
+            transition:
+                transform 0.18s var(--ease),
+                box-shadow 0.18s var(--ease),
+                background 0.18s ease,
+                border-color 0.18s ease;
+        }
+
+        .module-link:hover {
+            z-index: 2;
+            background: var(--white);
+            border-color: #D2C7B8;
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-button-hover);
+        }
+
+        .module-link:active {
+            transform: translateY(1px);
+            box-shadow: var(--shadow-button-active);
+        }
+
+        .module-index {
+            display: grid;
+            place-items: center;
+            width: 44px;
+            height: 44px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            letter-spacing: 0.04em;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 50%;
+        }
+
+        .module-copy {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+
+        .module-copy strong {
+            color: var(--ink);
+            font-size: 15px;
+            font-weight: 700;
+            line-height: 1.45;
+        }
+
+        .module-copy span {
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.55;
+        }
+
+        .module-arrow {
+            display: grid;
+            place-items: center;
+            width: 32px;
+            height: 32px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 14px;
+            background: var(--cream);
+            border-radius: 50%;
+            transition:
+                color 0.18s ease,
+                background 0.18s ease,
+                transform 0.18s var(--ease);
+        }
+
+        .module-link:hover .module-arrow {
+            color: var(--ink);
+            background: var(--cream-2);
+            transform: translateX(2px);
+        }
+
+        .home-foot {
+            display: flex;
+            justify-content: space-between;
+            gap: 16px;
+            padding-top: 18px;
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 0.14em;
+            border-top: 1px solid rgba(226, 218, 207, 0.72);
+            animation: contentIn 0.7s var(--ease) 0.52s both;
+        }
+
+        /* ============================================================
+           05. 模块通用结构
+           ============================================================ */
+        .module-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background: rgba(250, 247, 242, 0.84);
+            border-bottom: 1px solid rgba(232, 225, 215, 0.8);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+
+        .topbar-inner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            width: 100%;
+            max-width: var(--maxw);
+            margin: 0 auto;
+            padding: 11px clamp(16px, 3vw, 24px);
+        }
+
+        .back-btn {
+            min-height: 42px;
+            padding: 8px 13px;
+            font-size: 13px;
+            border-radius: 10px;
+        }
+
+        .back-arrow {
+            margin-right: 1px;
+            font-family: var(--font-mono);
+            font-size: 15px;
+            line-height: 1;
+        }
+
+        .topbar-label {
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            letter-spacing: 0.16em;
+            white-space: nowrap;
+        }
+
+        .page {
+            width: 100%;
+            max-width: var(--maxw);
+            margin: 0 auto;
+            padding: clamp(34px, 5.2vw, 60px) clamp(16px, 3vw, 24px) 84px;
+        }
+
+        .module-head {
+            max-width: 800px;
+            margin-bottom: clamp(28px, 4vw, 40px);
+        }
+
+        .kicker {
+            margin-bottom: 12px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 650;
+            letter-spacing: 0.17em;
+            text-transform: uppercase;
+        }
+
+        .module-head h2 {
+            margin-bottom: 13px;
+            color: var(--ink);
+            font-size: clamp(2rem, 4.8vw, 3.2rem);
+            font-weight: 710;
+            line-height: 1.16;
+            letter-spacing: -0.04em;
+            text-wrap: balance;
+        }
+
+        .module-head > p:last-child {
+            max-width: 650px;
+            margin-bottom: 0;
+            color: var(--muted);
+            font-size: 15px;
+            line-height: 1.8;
+        }
+
+        .cards {
+            display: grid;
+            gap: 20px;
+        }
+
+        .card {
+            min-width: 0;
+            padding: clamp(22px, 3.4vw, 34px);
+            background: rgba(255, 255, 255, 0.94);
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .card-kicker {
+            margin-bottom: 10px;
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            letter-spacing: 0.12em;
+        }
+
+        .card h3 {
+            margin-bottom: 11px;
+            color: var(--ink);
+            font-size: clamp(1.18rem, 2.2vw, 1.42rem);
+            font-weight: 700;
+            line-height: 1.4;
+            letter-spacing: -0.018em;
+        }
+
+        .card p {
+            color: var(--ink-soft);
+            font-size: 14px;
+            line-height: 1.8;
+        }
+
+        .card p:last-child {
+            margin-bottom: 0;
+        }
+
+        .card-title-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+
+        .card-title-row h3 {
+            margin-bottom: 0;
+        }
+
+        .soft-tag {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 9px;
+            color: var(--muted);
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.03em;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 99px;
+            white-space: nowrap;
+        }
+
+        .soft-note {
+            padding: 13px 15px;
+            color: var(--ink-soft);
+            font-size: 13px;
+            line-height: 1.75;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 13px;
+        }
+
+        .field-label {
+            margin-bottom: 8px;
+            color: var(--muted);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+        }
+
+        /* ============================================================
+           06. 模块一 · 知识讲解
+           ============================================================ */
+        .intro-lead {
+            max-width: 800px;
+            margin-bottom: 20px !important;
+            font-size: 15px !important;
+            line-height: 1.9 !important;
+        }
+
+        .concept-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: stretch;
+            gap: 8px;
+            margin: 20px 0 16px;
+        }
+
+        .concept-node {
+            display: flex;
+            flex: 1 1 112px;
+            flex-direction: column;
+            justify-content: center;
+            min-width: 0;
+            padding: 11px 13px;
+            background: var(--paper);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+        }
+
+        .concept-node strong {
+            color: var(--ink-soft);
+            font-size: 12px;
+            font-weight: 700;
+            line-height: 1.5;
+        }
+
+        .concept-node small {
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            line-height: 1.5;
+        }
+
+        .concept-arrow {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 14px;
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 13px;
+        }
+
+        .builtin-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+            margin-top: 18px;
+        }
+
+        .builtin {
+            padding: 13px 14px;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 13px;
+        }
+
+        .builtin code {
+            display: inline-block;
+            margin-bottom: 4px;
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .builtin p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.6;
+        }
+
+        .fn-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .fn-mini {
+            min-width: 0;
+            padding: 16px;
+            background: var(--paper);
+            border: 1px solid var(--line);
+            border-radius: 15px;
+        }
+
+        .fn-mini-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 10px;
+        }
+
+        .fn-mini-head code {
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .fn-mini-head span {
+            color: var(--muted);
+            font-size: 10px;
+        }
+
+        .mini-code {
+            margin: 0 0 9px;
+            padding: 11px 12px;
+            overflow-x: auto;
+            background: #F8F5F0;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            color: #4B453E;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            line-height: 1.75;
+            white-space: nowrap;
+        }
+
+        .mini-code .code-line {
+            display: block;
+            white-space: pre;
+        }
+
+        .fn-mini p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.6;
+        }
+
+        .anatomy-wrap {
+            display: grid;
+            grid-template-columns: minmax(0, 1.25fr) minmax(270px, 0.75fr);
+            gap: 22px;
+            align-items: start;
+            margin-top: 20px;
+        }
+
+        .code-panel {
+            min-width: 0;
+            overflow: hidden;
+            background: #F8F5F0;
+            border: 1px solid var(--line);
+            border-radius: 15px;
+        }
+
+        .code-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 14px;
+            background: rgba(255, 255, 255, 0.65);
+            border-bottom: 1px solid var(--line);
+        }
+
+        .code-title {
+            overflow: hidden;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            letter-spacing: 0.04em;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .code-dots {
+            display: flex;
+            flex: 0 0 auto;
+            gap: 4px;
+        }
+
+        .code-dots i {
+            display: block;
+            width: 5px;
+            height: 5px;
+            background: #CFC6B9;
+            border-radius: 50%;
+        }
+
+        .anatomy-code {
+            padding: 17px 14px;
+            overflow-x: auto;
+        }
+
+        .anatomy-line {
+            display: flex;
+            align-items: center;
+            gap: 11px;
+            min-width: max-content;
+            padding: 6px 5px;
+            border-radius: 8px;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.9;
+            white-space: nowrap;
+        }
+
+        .anatomy-line + .anatomy-line {
+            margin-top: 3px;
+        }
+
+        .ln {
+            color: #B9AEA0;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            text-align: right;
+            user-select: none;
+        }
+
+        .anatomy-line .ln {
+            width: 15px;
+            flex: 0 0 15px;
+        }
+
+        .anatomy-line code {
+            color: #4B453E;
+        }
+
+        .tok {
+            padding: 1px 4px;
+            border-radius: 5px;
+            transition: background 0.25s ease;
+        }
+
+        .tok-name {
+            color: var(--blue-deep);
+            background: var(--blue-wash);
+            box-shadow: inset 0 -2px 0 var(--blue);
+        }
+
+        .tok-param {
+            color: var(--green-deep);
+            background: var(--green-wash);
+            box-shadow: inset 0 -2px 0 var(--green);
+        }
+
+        .tok-body {
+            color: var(--orange-deep);
+            background: var(--orange-wash);
+            box-shadow: inset 0 -2px 0 var(--orange);
+        }
+
+        .tok-return {
+            color: var(--purple-deep);
+            background: var(--purple-wash);
+            box-shadow: inset 0 -2px 0 var(--purple);
+        }
+
+        .anatomy-tags {
+            display: inline-flex;
+            gap: 4px;
+            margin-left: 12px;
+            vertical-align: middle;
+        }
+
+        .mini-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            font-family: var(--font-sans);
+            font-size: 9px;
+            font-weight: 650;
+            line-height: 1.6;
+            border: 1px solid transparent;
+            border-radius: 99px;
+            white-space: nowrap;
+        }
+
+        .tag-blue {
+            color: var(--blue-deep);
+            background: var(--blue-wash);
+            border-color: rgba(143, 166, 178, 0.32);
+        }
+
+        .tag-green {
+            color: var(--green-deep);
+            background: var(--green-wash);
+            border-color: rgba(156, 175, 154, 0.35);
+        }
+
+        .tag-orange {
+            color: var(--orange-deep);
+            background: var(--orange-wash);
+            border-color: rgba(201, 163, 143, 0.38);
+        }
+
+        .tag-purple {
+            color: var(--purple-deep);
+            background: var(--purple-wash);
+            border-color: rgba(167, 155, 176, 0.38);
+        }
+
+        .tag-call {
+            color: var(--muted);
+            background: rgba(255, 255, 255, 0.72);
+            border-color: var(--line);
+        }
+
+        .parts-legend {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 9px;
+        }
+
+        .part-item {
+            padding: 13px;
+            background: var(--paper);
+            border: 1px solid var(--line);
+            border-radius: 13px;
+        }
+
+        .part-item.blue {
+            border-top: 2px solid var(--blue);
+        }
+
+        .part-item.green {
+            border-top: 2px solid var(--green);
+        }
+
+        .part-item.orange {
+            border-top: 2px solid var(--orange);
+        }
+
+        .part-item.purple {
+            border-top: 2px solid var(--purple);
+        }
+
+        .part-item h4 {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0 0 4px;
+            color: var(--ink);
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .legend-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+        }
+
+        .legend-dot.blue {
+            background: var(--blue);
+        }
+
+        .legend-dot.green {
+            background: var(--green);
+        }
+
+        .legend-dot.orange {
+            background: var(--orange);
+        }
+
+        .legend-dot.purple {
+            background: var(--purple);
+        }
+
+        .part-item p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 10.5px;
+            line-height: 1.6;
+        }
+
+        /* ============================================================
+           07. 分步走读组件
+           ============================================================ */
+        .walkthrough {
+            min-width: 0;
+        }
+
+        .wt-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.55fr) minmax(250px, 0.7fr);
+            gap: 22px;
+            align-items: start;
+        }
+
+        .wt-main {
+            display: grid;
+            gap: 14px;
+            min-width: 0;
+        }
+
+        .wt-code-panel {
+            background: #F8F5F0;
+        }
+
+        .wt-code-scroll {
+            overflow-x: auto;
+            overscroll-behavior-x: contain;
+            scrollbar-width: thin;
+        }
+
+        .wt-lines {
+            min-width: 570px;
+            padding: 7px 0;
+        }
+
+        .wt-line {
+            position: relative;
+            display: grid;
+            grid-template-columns: 32px minmax(0, 1fr) auto;
+            gap: 9px;
+            align-items: center;
+            width: 100%;
+            padding: 9px 14px 9px 7px;
+            color: #4B453E;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.8;
+            text-align: left;
+            background-color: transparent;
+            border: 0;
+            border-left: 3px solid transparent;
+            transition:
+                background-color 0.3s ease,
+                border-color 0.3s ease,
+                box-shadow 0.3s ease;
+        }
+
+        .wt-line:hover {
+            background-color: rgba(255, 255, 255, 0.68);
+        }
+
+        .wt-line.is-selected {
+            background-color: #FFFDF9;
+            box-shadow: inset 0 0 0 1px var(--line-strong);
+        }
+
+        .wt-line.line-blue {
+            --step-accent: var(--blue);
+            --step-deep: var(--blue-deep);
+            --step-wash: rgba(143, 166, 178, 0.2);
+            --step-border: rgba(143, 166, 178, 0.48);
+        }
+
+        .wt-line.line-green {
+            --step-accent: var(--green);
+            --step-deep: var(--green-deep);
+            --step-wash: rgba(156, 175, 154, 0.2);
+            --step-border: rgba(156, 175, 154, 0.5);
+        }
+
+        .wt-line.line-orange {
+            --step-accent: var(--orange);
+            --step-deep: var(--orange-deep);
+            --step-wash: rgba(201, 163, 143, 0.2);
+            --step-border: rgba(201, 163, 143, 0.52);
+        }
+
+        .wt-line.line-purple {
+            --step-accent: var(--purple);
+            --step-deep: var(--purple-deep);
+            --step-wash: rgba(167, 155, 176, 0.21);
+            --step-border: rgba(167, 155, 176, 0.52);
+        }
+
+        .wt-line.line-neutral {
+            --step-accent: var(--muted-2);
+            --step-deep: var(--ink-soft);
+            --step-wash: rgba(140, 129, 116, 0.13);
+            --step-border: rgba(140, 129, 116, 0.34);
+        }
+
+        .wt-line.is-step-active {
+            background-color: var(--step-wash, rgba(143, 166, 178, 0.2));
+            border-left-color: var(--step-accent, var(--blue));
+            box-shadow: inset 0 0 0 1px var(--step-border, rgba(143, 166, 178, 0.48));
+        }
+
+        .wt-line.is-step-active:hover {
+            background-color: var(--step-wash, rgba(143, 166, 178, 0.2));
+        }
+
+        .wt-line.is-step-active .ln {
+            color: var(--step-deep, var(--blue-deep));
+            font-weight: 700;
+        }
+
+        .wt-line .ln {
+            width: 22px;
+            flex: none;
+            transition: color 0.3s ease;
+        }
+
+        .wt-line code {
+            overflow: visible;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            white-space: nowrap;
+        }
+
+        .wt-line-tags {
+            display: inline-flex;
+            flex-wrap: nowrap;
+            gap: 4px;
+            justify-content: flex-end;
+            padding-left: 12px;
+        }
+
+        .indent {
+            display: inline-block;
+            width: 4ch;
+        }
+
+        .wt-explain {
+            min-height: 91px;
+            padding: 13px 15px;
+            background: var(--white);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+        }
+
+        .wt-explain.is-updating {
+            animation: softIn 0.36s var(--ease) both;
+        }
+
+        .wt-explain-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .wt-explain-label {
+            color: var(--muted-2);
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .line-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 7px;
+            color: var(--muted);
+            font-size: 9px;
+            font-weight: 700;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 99px;
+        }
+
+        .line-badge.tag-blue {
+            color: var(--blue-deep);
+            background: var(--blue-wash);
+        }
+
+        .line-badge.tag-green {
+            color: var(--green-deep);
+            background: var(--green-wash);
+        }
+
+        .line-badge.tag-orange {
+            color: var(--orange-deep);
+            background: var(--orange-wash);
+        }
+
+        .line-badge.tag-purple {
+            color: var(--purple-deep);
+            background: var(--purple-wash);
+        }
+
+        .wt-explain p {
+            margin: 7px 0 0;
+            color: var(--ink-soft);
+            font-size: 13px;
+            line-height: 1.72;
+        }
+
+        .wt-step-note {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: 12px;
+            align-items: start;
+            padding: 14px 15px;
+            background: var(--white);
+            border: 1px solid var(--line);
+            border-radius: 15px;
+        }
+
+        .wt-step-note.is-updating {
+            animation: softIn 0.36s var(--ease) both;
+        }
+
+        .step-kicker {
+            display: inline-flex;
+            align-items: center;
+            min-height: 25px;
+            padding: 2px 7px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 0.08em;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            white-space: nowrap;
+        }
+
+        .wt-step-note h4 {
+            margin: 0 0 3px;
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1.5;
+        }
+
+        .wt-step-note p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.65;
+        }
+
+        .wt-data {
+            padding: 11px;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 15px;
+        }
+
+        .wt-data-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 8px;
+            padding: 0 2px;
+            color: var(--muted);
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .wt-data-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 7px;
+        }
+
+        .wt-data-cell {
+            min-width: 0;
+            padding: 8px 9px;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid var(--line);
+            border-radius: 10px;
+        }
+
+        .wt-data-cell span {
+            display: block;
+            margin-bottom: 2px;
+            color: var(--muted-2);
+            font-size: 9px;
+            line-height: 1.4;
+        }
+
+        .wt-data-cell strong {
+            display: block;
+            overflow-wrap: anywhere;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            font-weight: 600;
+            line-height: 1.5;
+        }
+
+        .wt-data-grid.is-updating {
+            animation: softIn 0.35s var(--ease) both;
+        }
+
+        .wt-controls {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 7px;
+        }
+
+        .wt-controls .btn {
+            width: 100%;
+            min-height: 41px;
+            padding: 8px 9px;
+            font-size: 12px;
+        }
+
+        .wt-auto {
+            position: relative;
+        }
+
+        .auto-icon {
+            position: relative;
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            margin-right: 1px;
+            background: var(--muted);
+            border-radius: 50%;
+            transition: background 0.2s ease;
+        }
+
+        .wt-auto.is-running {
+            background: #F8F2E9;
+            border-color: #C9BCAB;
+        }
+
+        .wt-auto.is-running .auto-icon {
+            background: var(--ink);
+            animation: autoPulse 1.05s ease-in-out infinite;
+        }
+
+        @keyframes autoPulse {
+            0%,
+            100% {
+                box-shadow: 0 0 0 0 rgba(60, 56, 51, 0.2);
+            }
+            50% {
+                box-shadow: 0 0 0 5px rgba(60, 56, 51, 0);
+            }
+        }
+
+        .wt-side {
+            position: sticky;
+            top: 84px;
+            min-width: 0;
+            padding: 15px 13px;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 17px;
+        }
+
+        .wt-side-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 0 3px 7px;
+            color: var(--muted);
+            font-size: 10px;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        .wt-count {
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 0;
+        }
+
+        .wt-flow {
+            display: grid;
+            gap: 4px;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+
+        .wt-flow li {
+            position: relative;
+            display: grid;
+            grid-template-columns: 29px minmax(0, 1fr);
+            gap: 9px;
+            align-items: center;
+            padding: 8px 8px;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 11px;
+            transition:
+                background 0.42s var(--ease),
+                border-color 0.42s var(--ease),
+                box-shadow 0.42s var(--ease);
+        }
+
+        .wt-flow li:not(:last-child)::after {
+            position: absolute;
+            top: 38px;
+            bottom: -5px;
+            left: 22px;
+            width: 1px;
+            content: "";
+            background: var(--line);
+            transition: background 0.42s var(--ease);
+        }
+
+        .wt-flow li.is-done::after {
+            background: rgba(156, 175, 154, 0.55);
+        }
+
+        .flow-num {
+            position: relative;
+            z-index: 1;
+            display: grid;
+            place-items: center;
+            width: 29px;
+            height: 29px;
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            background: var(--white);
+            border: 1px solid var(--line);
+            border-radius: 50%;
+            transition:
+                color 0.42s var(--ease),
+                background 0.42s var(--ease),
+                border-color 0.42s var(--ease),
+                box-shadow 0.42s var(--ease);
+        }
+
+        .flow-copy {
+            min-width: 0;
+        }
+
+        .flow-copy strong {
+            display: block;
+            overflow: hidden;
+            color: var(--muted);
+            font-size: 10.5px;
+            font-weight: 650;
+            line-height: 1.45;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            transition: color 0.42s var(--ease);
+        }
+
+        .flow-copy small {
+            display: block;
+            overflow: hidden;
+            color: var(--muted-2);
+            font-size: 9px;
+            line-height: 1.45;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .wt-flow li.is-current {
+            background: var(--blue-wash);
+            border-color: rgba(143, 166, 178, 0.37);
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.38);
+        }
+
+        .wt-flow li.is-current .flow-num {
+            color: var(--white);
+            background: var(--blue);
+            border-color: var(--blue);
+            box-shadow: 0 0 0 4px rgba(143, 166, 178, 0.14);
+        }
+
+        .wt-flow li.is-current .flow-copy strong {
+            color: var(--ink);
+        }
+
+        .wt-flow li.is-done .flow-num {
+            color: var(--green-deep);
+            background: var(--green-wash);
+            border-color: var(--green);
+        }
+
+        .wt-flow li.is-done .flow-copy strong {
+            color: var(--ink-soft);
+        }
+
+        /* ============================================================
+           08. 模块二 · 课堂实例
+           ============================================================ */
+        .example-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .segmented {
+            display: inline-flex;
+            gap: 4px;
+            max-width: 100%;
+            padding: 4px;
+            background: var(--cream-2);
+            border: 1px solid var(--line);
+            border-radius: 14px;
+        }
+
+        .segmented button {
+            min-height: 40px;
+            padding: 7px 14px;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 650;
+            line-height: 1.3;
+            background: transparent;
+            border: 0;
+            border-radius: 10px;
+            transition:
+                color 0.18s ease,
+                background 0.18s ease,
+                box-shadow 0.18s ease,
+                transform 0.18s var(--ease);
+        }
+
+        .segmented button:hover {
+            color: var(--ink-soft);
+            background: rgba(255, 255, 255, 0.55);
+            transform: translateY(-1px);
+        }
+
+        .segmented button:active {
+            transform: translateY(1px);
+        }
+
+        .segmented button[aria-selected="true"] {
+            color: var(--ink);
+            background: var(--white);
+            box-shadow: 0 2px 6px rgba(60, 56, 51, 0.07);
+        }
+
+        .segmented button span {
+            margin-left: 3px;
+            color: var(--muted-2);
+            font-weight: 500;
+        }
+
+        .inline-hint {
+            margin: 0;
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.6;
+        }
+
+        .example-body {
+            min-width: 0;
+        }
+
+        .example-caption {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 13px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .example-caption h3 {
+            margin: 0;
+            font-size: 15px;
+        }
+
+        .example-caption p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .example-caption code {
+            color: var(--ink-soft);
+            font-size: 11.5px;
+        }
+
+        /* ============================================================
+           09. 模块三、四 · 练习通用
+           ============================================================ */
+        .quiz-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .quiz-top-left {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .quiz-top-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .game-badge {
+            display: inline-flex;
+            align-items: center;
+            min-height: 25px;
+            padding: 3px 8px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 0.12em;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 7px;
+        }
+
+        .quiz-count {
+            color: var(--muted);
+            font-size: 11px;
+        }
+
+        .quiz-count b {
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+
+        .combo {
+            display: inline-flex;
+            align-items: center;
+            min-height: 25px;
+            padding: 3px 8px;
+            color: var(--muted);
+            font-size: 10px;
+            background: rgba(255, 255, 255, 0.7);
+            border: 1px solid var(--line);
+            border-radius: 99px;
+        }
+
+        .combo b {
+            margin-left: 4px;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+
+        .combo.is-popping {
+            animation: popIn 0.45s var(--ease) both;
+        }
+
+        .question-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+            gap: 26px;
+            align-items: start;
+        }
+
+        .static-code {
+            padding: 14px 0;
+        }
+
+        .static-line {
+            display: flex;
+            gap: 11px;
+            min-width: max-content;
+            padding: 2px 14px;
+            color: #4B453E;
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            line-height: 1.85;
+            white-space: nowrap;
+        }
+
+        .static-line .ln {
+            flex: 0 0 16px;
+            width: 16px;
+        }
+
+        .static-line code {
+            font-size: 12.5px;
+        }
+
+        .answer-side {
+            min-width: 0;
+        }
+
+        .callout {
+            padding: 14px 15px;
+            overflow-x: auto;
+            color: var(--ink);
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-radius: 13px;
+            font-family: var(--font-mono);
+            font-size: 13.5px;
+            line-height: 1.7;
+            white-space: nowrap;
+        }
+
+        .callout code {
+            font-size: 13.5px;
+        }
+
+        .ask {
+            margin: 17px 0 7px !important;
+            color: var(--ink) !important;
+            font-size: 14px !important;
+            font-weight: 650;
+            line-height: 1.6 !important;
+        }
+
+        .answer-field {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            width: 100%;
+            min-height: 50px;
+            padding: 7px 13px;
+            background: var(--white);
+            border: 1px solid var(--line-strong);
+            border-radius: 12px;
+            box-shadow: inset 0 1px 2px rgba(60, 56, 51, 0.025);
+            transition:
+                border-color 0.2s ease,
+                box-shadow 0.2s ease,
+                background 0.2s ease;
+        }
+
+        .answer-field:focus-within {
+            background: #FFFEFC;
+            border-color: #BDB1A1;
+            box-shadow: 0 0 0 4px rgba(189, 177, 161, 0.12);
+        }
+
+        .answer-field .prompt {
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 16px;
+            line-height: 1;
+        }
+
+        .answer-field input {
+            flex: 1;
+            width: 100%;
+            min-width: 0;
+            padding: 2px 0;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 17px;
+            font-weight: 600;
+            line-height: 1.5;
+            background: transparent;
+            border: 0;
+            outline: none;
+        }
+
+        .answer-field input::placeholder {
+            color: #B8AEA1;
+            font-weight: 400;
+        }
+
+        .answer-help {
+            margin: 7px 0 0 !important;
+            color: var(--muted-2) !important;
+            font-size: 10.5px !important;
+            line-height: 1.5 !important;
+        }
+
+        .answer-side .actions {
+            margin-top: 15px;
+        }
+
+        .answer-side .actions .btn {
+            width: 100%;
+        }
+
+        /* ============================================================
+           10. 反馈、解析折叠与答案解析
+           ============================================================ */
+        .feedback {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            margin-top: 17px;
+            padding: 13px 15px;
+            color: var(--ink-soft);
+            background: rgba(255, 253, 250, 0.9);
+            border: 1px solid var(--line);
+            border-radius: 13px;
+        }
+
+        .feedback.is-showing {
+            animation: softIn 0.4s var(--ease) both;
+        }
+
+        .feedback.correct {
+            background: #F5F4EC;
+            border-color: #D9D4C5;
+        }
+
+        .feedback.wrong {
+            background: #F8F2EC;
+            border-color: #E4D3C6;
+        }
+
+        .feedback.note {
+            background: var(--cream);
+            border-color: var(--line);
+        }
+
+        .feedback-icon {
+            display: grid;
+            place-items: center;
+            flex: 0 0 auto;
+            width: 27px;
+            height: 27px;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 13px;
+            font-weight: 700;
+            background: var(--white);
+            border: 1px solid var(--line-strong);
+            border-radius: 50%;
+        }
+
+        .feedback.correct .feedback-icon {
+            color: var(--white);
+            background: #4A453E;
+            border-color: #4A453E;
+        }
+
+        .feedback.wrong .feedback-icon {
+            color: var(--ink);
+            background: #FFF9F4;
+        }
+
+        .feedback-body {
+            min-width: 0;
+        }
+
+        .feedback-body strong {
+            display: block;
+            margin-bottom: 2px;
+            color: var(--ink);
+            font-size: 13px;
+            font-weight: 700;
+            line-height: 1.5;
+        }
+
+        .feedback-body p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.65;
+        }
+
+        .feedback-body code {
+            color: var(--ink-soft);
+            font-size: 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .analysis-actions {
+            display: flex;
+            justify-content: flex-start;
+            margin-top: 14px;
+        }
+
+        .analysis-actions .btn[hidden] {
+            display: none !important;
+        }
+
+        .analysis-actions .btn:not([hidden]) {
+            animation: contentIn 0.42s var(--ease) both;
+        }
+
+        .chev {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 12px;
+            transition: transform 0.3s var(--ease);
+        }
+
+        [aria-expanded="true"] .chev {
+            transform: rotate(180deg);
+        }
+
+        .collapse {
+            display: grid;
+            grid-template-rows: 0fr;
+            margin-top: 0;
+            opacity: 0;
+            transition:
+                grid-template-rows 0.46s var(--ease),
+                opacity 0.34s ease,
+                margin-top 0.46s var(--ease);
+        }
+
+        .collapse.is-open {
+            grid-template-rows: 1fr;
+            margin-top: 18px;
+            opacity: 1;
+        }
+
+        .collapse-inner {
+            min-height: 0;
+            overflow: hidden;
+            contain: paint;
+        }
+
+        .analysis-inner {
+            padding-top: 20px;
+            border-top: 1px solid var(--line);
+        }
+
+        .analysis-head {
+            margin-bottom: 16px;
+        }
+
+        .analysis-head h3 {
+            margin-bottom: 3px;
+            font-size: 16px;
+        }
+
+        .analysis-head p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.6;
+        }
+
+        .analysis-inner > .walkthrough {
+            margin-top: 16px;
+        }
+
+        .analysis-inner > .field-label {
+            margin-top: 17px;
+        }
+
+        .analysis-inner > .field-label:first-of-type {
+            margin-top: 0;
+        }
+
+        .analysis-inner .static-code {
+            background: #F8F5F0;
+            border: 1px solid var(--line);
+            border-radius: 13px;
+        }
+
+        /* ============================================================
+           11. 模块四 · 难度选择与代码练习
+           ============================================================ */
+        .picker-head {
+            max-width: 640px;
+            margin-bottom: 20px;
+        }
+
+        .picker-head h3 {
+            margin-bottom: 6px;
+        }
+
+        .picker-head p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        .difficulty-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 13px;
+        }
+
+        .difficulty-card {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            min-height: 178px;
+            padding: 20px;
+            color: var(--ink);
+            text-align: left;
+            background: var(--paper);
+            border: 1px solid var(--line-strong);
+            border-radius: 17px;
+            box-shadow: var(--shadow-button);
+            transition:
+                transform 0.18s var(--ease),
+                box-shadow 0.18s var(--ease),
+                background 0.18s ease,
+                border-color 0.18s ease;
+        }
+
+        .difficulty-card:hover {
+            background: var(--white);
+            border-color: #CDC1B1;
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-button-hover);
+        }
+
+        .difficulty-card:active {
+            transform: translateY(1px);
+            box-shadow: var(--shadow-button-active);
+        }
+
+        .difficulty-card.is-current {
+            border-color: #B9AD9D;
+            background: var(--white);
+        }
+
+        .difficulty-card.is-current::after {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 7px;
+            height: 7px;
+            content: "";
+            background: #8C8174;
+            border-radius: 50%;
+            box-shadow: 0 0 0 4px rgba(140, 129, 116, 0.1);
+        }
+
+        .difficulty-kicker {
+            margin-bottom: 15px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 0.12em;
+        }
+
+        .difficulty-card h3 {
+            margin-bottom: 7px;
+            font-size: 19px;
+        }
+
+        .difficulty-card p {
+            margin: 0 0 18px;
+            color: var(--muted);
+            font-size: 12px;
+            line-height: 1.7;
+        }
+
+        .difficulty-cta {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: auto;
+            color: var(--ink-soft);
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .difficulty-cta::after {
+            content: "→";
+            font-family: var(--font-mono);
+            transition: transform 0.18s var(--ease);
+        }
+
+        .difficulty-card:hover .difficulty-cta::after {
+            transform: translateX(3px);
+        }
+
+        .picker-note {
+            margin: 16px 0 0 !important;
+            color: var(--muted-2) !important;
+            font-size: 10.5px !important;
+            line-height: 1.6 !important;
+        }
+
+        .play-card {
+            animation: contentIn 0.45s var(--ease) both;
+        }
+
+        .task-box {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            gap: 13px;
+            align-items: start;
+            padding: 15px 16px;
+            background: var(--cream);
+            border: 1px solid var(--line);
+            border-left: 3px solid #C9BEAF;
+            border-radius: 0 14px 14px 0;
+        }
+
+        .task-label {
+            padding-top: 2px;
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .task-box p {
+            margin: 0;
+            color: var(--ink-soft);
+            font-size: 13px;
+            line-height: 1.75;
+        }
+
+        .task-box small {
+            display: block;
+            margin-top: 4px;
+            color: var(--muted-2);
+            font-size: 10.5px;
+            line-height: 1.6;
+        }
+
+        .hint-row {
+            margin-top: 11px;
+        }
+
+        .hint-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 36px;
+            padding: 4px 10px;
+            color: var(--muted);
+            font-size: 11px;
+            background: rgba(255, 255, 255, 0.58);
+            border: 1px dashed var(--line-strong);
+            border-radius: 8px;
+            box-shadow: 0 2px 0 rgba(214, 204, 192, 0.5);
+            transition:
+                color 0.18s ease,
+                background 0.18s ease,
+                box-shadow 0.18s ease,
+                transform 0.18s var(--ease);
+        }
+
+        .hint-toggle:hover {
+            color: var(--ink-soft);
+            background: var(--cream);
+            box-shadow: 0 3px 0 rgba(208, 196, 183, 0.48), 0 5px 10px rgba(60, 56, 51, 0.04);
+            transform: translateY(-1px);
+        }
+
+        .hint-toggle:active {
+            box-shadow: 0 1px 0 rgba(214, 204, 192, 0.5);
+            transform: translateY(1px);
+        }
+
+        .hint-toggle .chev {
+            transform: rotate(90deg);
+        }
+
+        .hint-toggle[aria-expanded="true"] .chev {
+            transform: rotate(90deg);
+        }
+
+        .hint-collapse {
+            transition:
+                grid-template-rows 0.4s var(--ease),
+                opacity 0.3s ease,
+                margin-top 0.4s var(--ease);
+        }
+
+        .hint-collapse.is-open {
+            margin-top: 8px;
+        }
+
+        .hint-collapse .collapse-inner > p {
+            margin: 0;
+            padding: 10px 12px;
+            color: var(--muted);
+            font-size: 11.5px;
+            line-height: 1.7;
+            background: var(--paper);
+            border: 1px solid var(--line);
+            border-radius: 9px;
+        }
+
+        .easy-wrap {
+            margin-top: 16px;
+        }
+
+        .code-editor {
+            overflow: hidden;
+            background: #F8F5F0;
+            border: 1px solid var(--line);
+            border-radius: 15px;
+        }
+
+        .code-editor-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 9px 13px;
+            background: rgba(255, 255, 255, 0.62);
+            border-bottom: 1px solid var(--line);
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 0.06em;
+        }
+
+        .easy-code {
+            padding: 15px 13px;
+            overflow-x: auto;
+            overscroll-behavior-x: contain;
+        }
+
+        .easy-line {
+            display: grid;
+            grid-template-columns: 19px minmax(0, 1fr);
+            gap: 9px;
+            align-items: center;
+            min-width: max-content;
+            padding: 3px 0;
+            color: #4B453E;
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            line-height: 2;
+            white-space: nowrap;
+        }
+
+        .easy-line .ln {
+            width: 17px;
+            flex: none;
+        }
+
+        .easy-line code,
+        .easy-line .code-fragment {
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            white-space: nowrap;
+        }
+
+        .code-input {
+            display: inline-block;
+            width: 11ch;
+            min-height: 30px;
+            margin: 0 1px;
+            padding: 2px 6px;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            font-weight: 600;
+            line-height: 1.5;
+            vertical-align: baseline;
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid transparent;
+            border-bottom: 1px solid #C8BCAD;
+            border-radius: 5px 5px 3px 3px;
+            outline: none;
+            transition:
+                background 0.18s ease,
+                border-color 0.18s ease,
+                box-shadow 0.18s ease;
+        }
+
+        .code-input.in-name {
+            width: 10ch;
+        }
+
+        .code-input.in-params {
+            width: 15ch;
+        }
+
+        .code-input.in-expr {
+            width: 21ch;
+        }
+
+        .code-input.in-return {
+            width: 10ch;
+        }
+
+        .code-input::placeholder {
+            color: #B8AEA1;
+            font-weight: 400;
+        }
+
+        .code-input:hover {
+            background: rgba(255, 255, 255, 0.96);
+        }
+
+        .code-input:focus {
+            background: var(--white);
+            border-color: #ACA092;
+            border-bottom-color: #8E8273;
+            box-shadow: 0 3px 0 rgba(140, 129, 116, 0.1);
+        }
+
+        .code-input.is-invalid {
+            background: #FBF1EC;
+            border-color: #D7B7A8;
+            border-bottom-color: #BD8F7C;
+        }
+
+        .blank-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px 12px;
+            margin-top: 10px;
+            color: var(--muted-2);
+            font-size: 9.5px;
+            line-height: 1.7;
+        }
+
+        .blank-legend span {
+            white-space: nowrap;
+        }
+
+        .blank-legend b {
+            color: var(--muted);
+            font-family: var(--font-mono);
+            font-weight: 500;
+        }
+
+        .hard-wrap {
+            margin-top: 16px;
+        }
+
+        .hard-input {
+            display: block;
+            width: 100%;
+            min-height: 224px;
+            padding: 15px;
+            color: #4B453E;
+            font-family: var(--font-mono);
+            font-size: 14px;
+            line-height: 1.95;
+            background: #F8F5F0;
+            border: 0;
+            border-radius: 0;
+            outline: none;
+            resize: vertical;
+            tab-size: 4;
+        }
+
+        .hard-input::placeholder {
+            color: #B1A79A;
+        }
+
+        .hard-input:focus {
+            background: #FAF8F4;
+        }
+
+        .hard-wrap .code-editor:focus-within {
+            border-color: #B9AD9D;
+            box-shadow: 0 0 0 4px rgba(185, 173, 157, 0.1);
+        }
+
+        .play-card .actions {
+            margin-top: 16px;
+        }
+
+        .run-block {
+            margin-top: 22px;
+            padding-top: 19px;
+            border-top: 1px solid var(--line);
+        }
+
+        .run-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 9px;
+        }
+
+        .run-head h4 {
+            margin: 0;
+            color: var(--ink);
+            font-size: 14px;
+            font-weight: 700;
+        }
+
+        .run-head p {
+            margin: 0;
+            color: var(--muted-2);
+            font-size: 10px;
+        }
+
+        .run-row {
+            display: flex;
+            align-items: stretch;
+            gap: 8px;
+        }
+
+        .run-field {
+            display: flex;
+            flex: 1;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+            min-height: 46px;
+            padding: 5px 12px;
+            background: #F8F5F0;
+            border: 1px solid var(--line);
+            border-radius: 11px;
+            transition:
+                border-color 0.2s ease,
+                box-shadow 0.2s ease,
+                background 0.2s ease;
+        }
+
+        .run-field:focus-within {
+            background: var(--white);
+            border-color: #BDB1A1;
+            box-shadow: 0 0 0 4px rgba(189, 177, 161, 0.1);
+        }
+
+        .run-prompt {
+            color: var(--muted-2);
+            font-family: var(--font-mono);
+            font-size: 13px;
+        }
+
+        .run-input {
+            flex: 1;
+            width: 100%;
+            min-width: 0;
+            padding: 2px 0;
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 13px;
+            background: transparent;
+            border: 0;
+            outline: none;
+        }
+
+        .run-row .btn {
+            flex: 0 0 auto;
+        }
+
+        .run-output {
+            margin-top: 9px;
+            padding: 10px 13px;
+            color: var(--ink-soft);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            line-height: 1.7;
+            background: rgba(255, 255, 255, 0.7);
+            border: 1px solid var(--line);
+            border-radius: 9px;
+        }
+
+        .run-output.is-error {
+            color: var(--muted);
+            background: var(--cream);
+        }
+
+        .run-output strong {
+            color: var(--ink);
+            font-size: 14px;
+        }
+
+        .run-output.is-showing {
+            animation: softIn 0.38s var(--ease) both;
+        }
+
+        .diff-mode-badge {
+            color: var(--ink-soft);
+        }
+
+        /* ============================================================
+           12. 响应式
+           ============================================================ */
+        @media (max-width: 980px) {
+            .anatomy-wrap {
+                grid-template-columns: 1fr;
+            }
+
+            .wt-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .wt-side {
+                position: static;
+                order: 2;
+            }
+
+            .wt-controls {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+
+            .question-grid {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+
+            .answer-side .actions .btn {
+                width: auto;
+                min-width: 138px;
+            }
+        }
+
+        @media (max-width: 760px) {
+            .builtin-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .fn-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .difficulty-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .wt-data-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .wt-controls {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .parts-legend {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .topbar-label {
+                display: none;
+            }
+        }
+
+        @media (max-width: 560px) {
+            body {
+                font-size: 15px;
+            }
+
+            .home-shell {
+                padding: 18px 16px 18px;
+            }
+
+            .home-top {
+                font-size: 9.5px;
+                letter-spacing: 0.08em;
+            }
+
+            .home-brand {
+                gap: 7px;
+            }
+
+            .brand-mark {
+                width: 6px;
+                height: 6px;
+                box-shadow: 0 0 0 3px rgba(170, 160, 147, 0.13);
+            }
+
+            .home-chapter {
+                font-size: 9px;
+                padding: 3px 7px;
+            }
+
+            .home-main {
+                padding: 44px 0 34px;
+            }
+
+            .home-title {
+                font-size: clamp(3.45rem, 17vw, 5rem);
+                margin-bottom: 12px;
+            }
+
+            .home-sub {
+                max-width: 300px;
+                font-size: 13px;
+            }
+
+            .home-menu {
+                gap: 10px;
+                margin-top: 29px;
+            }
+
+            .module-link {
+                grid-template-columns: 39px minmax(0, 1fr) 29px;
+                gap: 11px;
+                min-height: 71px;
+                padding: 11px 12px;
+                border-radius: 15px;
+            }
+
+            .module-index {
+                width: 38px;
+                height: 38px;
+                font-size: 9px;
+            }
+
+            .module-copy strong {
+                font-size: 13.5px;
+            }
+
+            .module-copy span {
+                font-size: 10px;
+                line-height: 1.5;
+            }
+
+            .module-arrow {
+                width: 28px;
+                height: 28px;
+                font-size: 12px;
+            }
+
+            .home-foot {
+                gap: 10px;
+                font-size: 8px;
+                letter-spacing: 0.08em;
+            }
+
+            .home-foot span:last-child {
+                display: none;
+            }
+
+            .floater.f2,
+            .floater.f5,
+            .floater.f6 {
+                display: none;
+            }
+
+            .floater.f1 {
+                top: 16%;
+                left: 5%;
+            }
+
+            .floater.f3 {
+                bottom: 19%;
+                left: 6%;
+            }
+
+            .floater.f4 {
+                right: 5%;
+                bottom: 12%;
+            }
+
+            .topbar-inner {
+                padding: 9px 15px;
+            }
+
+            .back-btn {
+                min-height: 40px;
+                padding: 7px 10px;
+                font-size: 12px;
+            }
+
+            .page {
+                padding: 29px 14px 64px;
+            }
+
+            .module-head {
+                margin-bottom: 25px;
+            }
+
+            .module-head h2 {
+                margin-bottom: 10px;
+                font-size: clamp(1.85rem, 8.6vw, 2.5rem);
+            }
+
+            .module-head > p:last-child {
+                font-size: 13.5px;
+                line-height: 1.75;
+            }
+
+            .cards {
+                gap: 14px;
+            }
+
+            .card {
+                padding: 19px 15px;
+                border-radius: 19px;
+            }
+
+            .card h3 {
+                font-size: 17px;
+            }
+
+            .card p {
+                font-size: 13.5px;
+            }
+
+            .intro-lead {
+                font-size: 14px !important;
+            }
+
+            .concept-row {
+                gap: 5px;
+            }
+
+            .concept-node {
+                flex: 1 1 88px;
+                padding: 8px 9px;
+            }
+
+            .concept-node strong {
+                font-size: 10.5px;
+            }
+
+            .concept-node small {
+                font-size: 8px;
+            }
+
+            .concept-arrow {
+                flex-basis: 10px;
+                font-size: 11px;
+            }
+
+            .builtin-grid {
+                grid-template-columns: 1fr;
+                gap: 7px;
+            }
+
+            .builtin {
+                padding: 11px 12px;
+            }
+
+            .builtin code {
+                margin-bottom: 1px;
+                font-size: 12px;
+            }
+
+            .builtin p {
+                font-size: 11.5px;
+            }
+
+            .fn-mini p {
+                font-size: 12px;
+            }
+
+            .parts-legend {
+                grid-template-columns: 1fr;
+                gap: 7px;
+            }
+
+            .anatomy-code {
+                padding: 13px 10px;
+            }
+
+            .anatomy-line {
+                font-size: 12px;
+            }
+
+            .anatomy-line code {
+                font-size: 12px;
+            }
+
+            .example-toolbar {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 9px;
+                margin-bottom: 14px;
+            }
+
+            .segmented {
+                width: 100%;
+            }
+
+            .segmented button {
+                flex: 1;
+                padding: 7px 8px;
+                font-size: 11px;
+            }
+
+            .segmented button span {
+                display: none;
+            }
+
+            .wt-lines {
+                min-width: 535px;
+            }
+
+            .wt-line {
+                font-size: 12px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+            }
+
+            .wt-line code,
+            .wt-line:hover code {
+                font-size: 12px;
+            }
+
+            .wt-line-tags .mini-tag {
+                font-size: 8px;
+            }
+
+            .wt-explain {
+                min-height: 105px;
+                padding: 12px 13px;
+            }
+
+            .wt-explain p {
+                font-size: 12.5px;
+            }
+
+            .wt-step-note {
+                grid-template-columns: 1fr;
+                gap: 7px;
+                padding: 12px 13px;
+            }
+
+            .step-kicker {
+                width: max-content;
+                min-height: 22px;
+            }
+
+            .wt-data-grid {
+                gap: 6px;
+            }
+
+            .wt-data-cell {
+                padding: 7px 8px;
+            }
+
+            .wt-data-cell strong {
+                font-size: 11px;
+            }
+
+            .wt-side {
+                padding: 12px 9px;
+                border-radius: 14px;
+            }
+
+            .wt-flow li {
+                grid-template-columns: 27px minmax(0, 1fr);
+                gap: 8px;
+                padding: 7px 7px;
+            }
+
+            .flow-num {
+                width: 27px;
+                height: 27px;
+                font-size: 9px;
+            }
+
+            .wt-flow li:not(:last-child)::after {
+                top: 34px;
+                left: 20px;
+            }
+
+            .flow-copy strong {
+                font-size: 10px;
+            }
+
+            .flow-copy small {
+                font-size: 8.5px;
+            }
+
+            .quiz-top {
+                align-items: flex-start;
+                margin-bottom: 15px;
+            }
+
+            .quiz-top-actions {
+                width: 100%;
+            }
+
+            .quiz-top-actions .btn {
+                flex: 1;
+                font-size: 11px;
+            }
+
+            .quiz-top-left {
+                gap: 6px;
+            }
+
+            .combo {
+                font-size: 9px;
+            }
+
+            .question-grid {
+                gap: 17px;
+            }
+
+            .callout {
+                padding: 12px;
+                font-size: 12px;
+            }
+
+            .callout code {
+                font-size: 12px;
+            }
+
+            .answer-field {
+                min-height: 52px;
+            }
+
+            .answer-field input {
+                font-size: 16px;
+            }
+
+            .answer-side .actions .btn {
+                width: 100%;
+            }
+
+            .analysis-actions .btn {
+                width: 100%;
+            }
+
+            .analysis-inner {
+                padding-top: 16px;
+            }
+
+            .feedback {
+                padding: 12px;
+            }
+
+            .feedback-body p {
+                font-size: 12.5px;
+            }
+
+            .task-box {
+                grid-template-columns: 1fr;
+                gap: 5px;
+                padding: 12px 13px;
+            }
+
+            .task-box p {
+                font-size: 13.5px;
+            }
+
+            .task-label {
+                padding-top: 0;
+            }
+
+            .easy-line {
+                font-size: 12px;
+            }
+
+            .easy-line code,
+            .easy-line .code-fragment {
+                font-size: 12px;
+            }
+
+            .code-input {
+                font-size: 16px;
+                min-height: 32px;
+            }
+
+            .code-input.in-name {
+                width: 10ch;
+            }
+
+            .code-input.in-params {
+                width: 14ch;
+            }
+
+            .code-input.in-expr {
+                width: 19ch;
+            }
+
+            .hard-input {
+                min-height: 240px;
+                font-size: 16px;
+            }
+
+            .play-card .actions .btn {
+                flex: 1 1 auto;
+            }
+
+            .run-row {
+                flex-direction: column;
+            }
+
+            .run-row .btn {
+                width: 100%;
+            }
+
+            .run-input {
+                font-size: 16px;
+            }
+
+            .analysis-inner .static-line {
+                font-size: 11.5px;
+            }
+
+            .analysis-inner .static-line code {
+                font-size: 11.5px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .module-copy span {
+                display: none;
+            }
+
+            .module-link {
+                min-height: 64px;
+            }
+
+            .difficulty-card {
+                min-height: 162px;
+                padding: 17px;
+            }
+
+            .wt-controls {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html {
+                scroll-behavior: auto;
+            }
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+            }
+
+            .reveal,
+            .view.is-active .reveal {
+                opacity: 1;
+                transform: none;
+                animation-delay: 0s !important;
+            }
+
+            .floaters {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <a class="skip-link" href="#app">跳到主要内容</a>
+    <main id="app">
+        <!-- ========================================================
+             首页
+             ======================================================== -->
+        <section class="view home is-active" id="view-home" aria-labelledby="home-title">
+            <div class="floaters" aria-hidden="true">
+                <span class="floater f1" style="--dur: 15s; --delay: -4s;">f(x)</span>
+                <span class="floater f2" style="--dur: 18s; --delay: -9s;">def f(x):</span>
+                <span class="floater f3" style="--dur: 16s; --delay: -2s;">return y</span>
+                <span class="floater f4" style="--dur: 19s; --delay: -11s;">y = f(x)</span>
+                <span class="floater f5" style="--dur: 13s; --delay: -6s;">( )</span>
+                <span class="floater f6" style="--dur: 17s; --delay: -3s;">→</span>
+            </div>
+            <div class="home-shell">
+                <header class="home-top">
+                    <span class="home-brand"><i class="brand-mark" aria-hidden="true"></i>高中信息技术 · Python</span>
+                    <span class="home-chapter">2.4</span>
+                </header>
+                <div class="home-main">
+                    <p class="eyebrow">可以复用的代码</p>
+                    <h1 class="home-title" id="home-title">Function</h1>
+                    <p class="home-sub">把一段会反复用到的代码，收进一个名字里。</p>
+                    <nav class="home-menu" aria-label="选择学习模块">
+                        <button class="module-link" type="button" data-view="module1" style="--i: 0;">
+                            <span class="module-index">01</span>
+                            <span class="module-copy">
+                                <strong>知识讲解</strong>
+                                <span>函数是什么 · 系统函数 · 自定义函数 · 四个部分</span>
+                            </span>
+                            <span class="module-arrow" aria-hidden="true">→</span>
+                        </button>
+                        <button class="module-link" type="button" data-view="module2" style="--i: 1;">
+                            <span class="module-index">02</span>
+                            <span class="module-copy">
+                                <strong>课堂实例</strong>
+                                <span>add / area · 代码行讲解 · 5 步走读</span>
+                            </span>
+                            <span class="module-arrow" aria-hidden="true">→</span>
+                        </button>
+                        <button class="module-link" type="button" data-view="module3" style="--i: 2;">
+                            <span class="module-index">03</span>
+                            <span class="module-copy">
+                                <strong>实战演练</strong>
+                                <span>随机抽题 · 计算输出 · 答案解析</span>
+                            </span>
+                            <span class="module-arrow" aria-hidden="true">→</span>
+                        </button>
+                        <button class="module-link" type="button" data-view="module4" style="--i: 3;">
+                            <span class="module-index">04</span>
+                            <span class="module-copy">
+                                <strong>自定义函数 · 抽题闯关</strong>
+                                <span>两档难度 · 补全或独立编写 · 运行验证</span>
+                            </span>
+                            <span class="module-arrow" aria-hidden="true">→</span>
+                        </button>
+                    </nav>
+                </div>
+                <footer class="home-foot">
+                    <span>FUNCTION · PYTHON</span>
+                    <span>点击模块开始</span>
+                </footer>
+            </div>
+        </section>
+
+        <!-- ========================================================
+             模块一 · 知识讲解
+             ======================================================== -->
+        <section class="view" id="view-module1" aria-labelledby="m1-title">
+            <header class="module-topbar">
+                <div class="topbar-inner">
+                    <button class="btn back-btn" type="button" data-view="home">
+                        <span class="back-arrow" aria-hidden="true">←</span>
+                        <span>退出，返回首页</span>
+                    </button>
+                    <span class="topbar-label">2.4 / FUNCTION</span>
+                </div>
+            </header>
+            <div class="page">
+                <header class="module-head reveal">
+                    <p class="kicker">Module 01 · 知识讲解</p>
+                    <h2 id="m1-title">把功能，装进一个名字里</h2>
+                    <p>函数是程序里最基础的“复用单位”。先认清它是什么，再拆开看看它由哪四个部分组成。</p>
+                </header>
+                <div class="cards">
+                    <article class="card reveal">
+                        <div class="card-kicker">01 / 概念</div>
+                        <h3>一段可以反复调用的代码</h3>
+                        <p class="intro-lead">函数是一段封装好特定功能、可以反复调用的代码块。调用时把数据传给参数，函数体算出结果，由 return 交回调用处。</p>
+                        <div class="concept-row" aria-label="函数调用过程">
+                            <div class="concept-node">
+                                <strong>调用处的数据</strong>
+                                <small>arguments</small>
+                            </div>
+                            <span class="concept-arrow" aria-hidden="true">→</span>
+                            <div class="concept-node">
+                                <strong>参数接住</strong>
+                                <small>parameters</small>
+                            </div>
+                            <span class="concept-arrow" aria-hidden="true">→</span>
+                            <div class="concept-node">
+                                <strong>函数体计算</strong>
+                                <small>body</small>
+                            </div>
+                            <span class="concept-arrow" aria-hidden="true">→</span>
+                            <div class="concept-node">
+                                <strong>return 交回</strong>
+                                <small>return value</small>
+                            </div>
+                            <span class="concept-arrow" aria-hidden="true">→</span>
+                            <div class="concept-node">
+                                <strong>输出 / 继续使用</strong>
+                                <small>call site</small>
+                            </div>
+                        </div>
+                        <div class="soft-note">一句话记住：<strong>定义一次，调用多次。</strong>函数让重复的逻辑只需要写一遍。</div>
+                    </article>
+
+                    <article class="card reveal" style="--delay: 0.05s;">
+                        <div class="card-kicker">02 / 内置函数</div>
+                        <div class="card-title-row">
+                            <h3>系统函数</h3>
+                            <span class="soft-tag">函数库已内置</span>
+                        </div>
+                        <p>函数库里已经内置好的标准函数，不需要自己定义，直接写名字就能调用。</p>
+                        <div class="builtin-grid">
+                            <div class="builtin">
+                                <code>print()</code>
+                                <p>把内容输出到屏幕。</p>
+                            </div>
+                            <div class="builtin">
+                                <code>input()</code>
+                                <p>从键盘读入一行文字。</p>
+                            </div>
+                            <div class="builtin">
+                                <code>int()</code>
+                                <p>把数据转换成整数。</p>
+                            </div>
+                            <div class="builtin">
+                                <code>float()</code>
+                                <p>把数据转换成小数。</p>
+                            </div>
+                            <div class="builtin">
+                                <code>str()</code>
+                                <p>把数据转换成字符串。</p>
+                            </div>
+                            <div class="builtin">
+                                <code>range()</code>
+                                <p>生成一串连续整数。</p>
+                            </div>
+                        </div>
+                    </article>
+
+                    <article class="card reveal" style="--delay: 0.1s;">
+                        <div class="card-kicker">03 / 自定义函数</div>
+                        <div class="card-title-row">
+                            <h3>用 def 自己定义</h3>
+                            <span class="soft-tag">def · 定义</span>
+                        </div>
+                        <p>自己写一个函数，完成特定功能。先定义，之后就可以在程序里反复调用它。</p>
+                        <div class="fn-grid">
+                            <article class="fn-mini">
+                                <div class="fn-mini-head">
+                                    <code>add</code>
+                                    <span>求和</span>
+                                </div>
+                                <div class="mini-code">
+                                    <span class="code-line">def add(num1, num2):</span>
+                                    <span class="code-line">    result = num1 + num2</span>
+                                    <span class="code-line">    return result</span>
+                                </div>
+                                <p>把两个数相加，返回它们的和。</p>
+                            </article>
+                            <article class="fn-mini">
+                                <div class="fn-mini-head">
+                                    <code>area</code>
+                                    <span>面积</span>
+                                </div>
+                                <div class="mini-code">
+                                    <span class="code-line">def area(width, height):</span>
+                                    <span class="code-line">    result = width * height</span>
+                                    <span class="code-line">    return result</span>
+                                </div>
+                                <p>用长和宽相乘，算出一个长方形的面积。</p>
+                            </article>
+                            <article class="fn-mini">
+                                <div class="fn-mini-head">
+                                    <code>double</code>
+                                    <span>翻倍</span>
+                                </div>
+                                <div class="mini-code">
+                                    <span class="code-line">def double(num):</span>
+                                    <span class="code-line">    result = num * 2</span>
+                                    <span class="code-line">    return result</span>
+                                </div>
+                                <p>把一个数乘以 2，返回翻倍后的结果。</p>
+                            </article>
+                            <article class="fn-mini">
+                                <div class="fn-mini-head">
+                                    <code>difference</code>
+                                    <span>求差</span>
+                                </div>
+                                <div class="mini-code">
+                                    <span class="code-line">def difference(a, b):</span>
+                                    <span class="code-line">    result = a - b</span>
+                                    <span class="code-line">    return result</span>
+                                </div>
+                                <p>用第一个数减去第二个数，返回它们的差。</p>
+                            </article>
+                        </div>
+                    </article>
+
+                    <article class="card reveal" style="--delay: 0.15s;">
+                        <div class="card-kicker">04 / 拆开看</div>
+                        <h3>函数的四个部分</h3>
+                        <p>同一段代码，换一种颜色来看：每一部分各司其职。颜色只是标记，不会改变代码的运行。</p>
+                        <div class="anatomy-wrap">
+                            <div class="code-panel">
+                                <div class="code-head">
+                                    <span class="code-title">four_parts.py</span>
+                                    <span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                                </div>
+                                <div class="anatomy-code">
+                                    <div class="anatomy-line">
+                                        <span class="ln">1</span>
+                                        <code>def <span class="tok tok-name">add</span>(<span class="tok tok-param">num1, num2</span>):</code>
+                                        <span class="anatomy-tags">
+                                            <span class="mini-tag tag-blue">函数名</span>
+                                            <span class="mini-tag tag-green">参数</span>
+                                        </span>
+                                    </div>
+                                    <div class="anatomy-line">
+                                        <span class="ln">2</span>
+                                        <code><span class="tok tok-body">result = num1 + num2</span></code>
+                                        <span class="anatomy-tags"><span class="mini-tag tag-orange">函数体</span></span>
+                                    </div>
+                                    <div class="anatomy-line">
+                                        <span class="ln">3</span>
+                                        <code>return <span class="tok tok-return">result</span></code>
+                                        <span class="anatomy-tags"><span class="mini-tag tag-purple">返回值</span></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="parts-legend">
+                                <div class="part-item blue">
+                                    <h4><i class="legend-dot blue" aria-hidden="true"></i>函数名</h4>
+                                    <p>def 后面的名字。调用函数时，用它来找到这段代码。</p>
+                                </div>
+                                <div class="part-item green">
+                                    <h4><i class="legend-dot green" aria-hidden="true"></i>参数</h4>
+                                    <p>括号里接收数据的变量，负责把调用处的数据带进函数。</p>
+                                </div>
+                                <div class="part-item orange">
+                                    <h4><i class="legend-dot orange" aria-hidden="true"></i>函数体</h4>
+                                    <p>缩进书写、完成具体功能的代码，真正干活的部分。</p>
+                                </div>
+                                <div class="part-item purple">
+                                    <h4><i class="legend-dot purple" aria-hidden="true"></i>返回值</h4>
+                                    <p>return 交回调用处的结果，也是函数交出的“答案”。</p>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================
+             模块二 · 课堂实例
+             ======================================================== -->
+        <section class="view" id="view-module2" aria-labelledby="m2-title">
+            <header class="module-topbar">
+                <div class="topbar-inner">
+                    <button class="btn back-btn" type="button" data-view="home">
+                        <span class="back-arrow" aria-hidden="true">←</span>
+                        <span>退出，返回首页</span>
+                    </button>
+                    <span class="topbar-label">2.4 / FUNCTION</span>
+                </div>
+            </header>
+            <div class="page">
+                <header class="module-head reveal">
+                    <p class="kicker">Module 02 · 课堂实例</p>
+                    <h2 id="m2-title">跟着代码，走一遍调用过程</h2>
+                    <p>先点一行代码看它在做什么，再用 5 个步骤跟一遍：数据怎样进去，结果又怎样回来。</p>
+                </header>
+                <article class="card lab-card reveal" style="--delay: 0.05s;">
+                    <div class="example-toolbar">
+                        <div class="segmented" role="tablist" aria-label="选择课堂实例">
+                            <button type="button" role="tab" id="tab-add" aria-selected="true" aria-controls="m2-example-panel" data-example="add">add <span>求和</span></button>
+                            <button type="button" role="tab" id="tab-area" aria-selected="false" aria-controls="m2-example-panel" data-example="area">area <span>面积</span></button>
+                        </div>
+                        <p class="inline-hint">点击任意代码行，查看这一行的作用。</p>
+                    </div>
+                    <div class="example-body swap-target" id="m2-example-panel" role="tabpanel" aria-labelledby="tab-add">
+                        <div class="example-caption">
+                            <h3 id="m2-example-title">add · 两数求和</h3>
+                            <p><code id="m2-example-call">print(add(4, 5))</code> <span aria-hidden="true">·</span> 输出 <strong id="m2-example-output">9</strong></p>
+                        </div>
+                        <div id="m2-walkthrough"></div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- ========================================================
+             模块三 · 实战演练
+             ======================================================== -->
+        <section class="view" id="view-module3" aria-labelledby="m3-title">
+            <header class="module-topbar">
+                <div class="topbar-inner">
+                    <button class="btn back-btn" type="button" data-view="home">
+                        <span class="back-arrow" aria-hidden="true">←</span>
+                        <span>退出，返回首页</span>
+                    </button>
+                    <span class="topbar-label">2.4 / FUNCTION</span>
+                </div>
+            </header>
+            <div class="page">
+                <header class="module-head reveal">
+                    <p class="kicker">Module 03 · 实战演练</p>
+                    <h2 id="m3-title">读数、调用、算输出</h2>
+                    <p>函数定义固定不变，调用时的参数每次随机。读完代码，在输入框里写下这一行 print 的输出。</p>
+                </header>
+                <article class="card quiz-card reveal" style="--delay: 0.05s;">
+                    <div class="quiz-top">
+                        <div class="quiz-top-left">
+                            <span class="game-badge">READ &amp; COMPUTE</span>
+                            <span class="quiz-count">第 <b id="m3-no">1</b> 题</span>
+                        </div>
+                        <button class="btn btn-small btn-quiet" type="button" id="m3-new">换一题 <span aria-hidden="true">↻</span></button>
+                    </div>
+                    <div class="swap-target" id="m3-qbody">
+                        <div class="question-grid">
+                            <div>
+                                <div class="field-label">函数定义</div>
+                                <div class="code-panel static-code" id="m3-def-code"></div>
+                            </div>
+                            <div class="answer-side">
+                                <div class="field-label">主程序调用</div>
+                                <div class="callout"><code id="m3-call"></code></div>
+                                <p class="ask">这行代码会输出什么？</p>
+                                <label class="sr-only" for="m3-input">输出结果</label>
+                                <div class="answer-field">
+                                    <span class="prompt" aria-hidden="true">›</span>
+                                    <input id="m3-input" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="输入一个整数">
+                                </div>
+                                <p class="answer-help">可以输入负数。系统会按函数公式亲自算一遍。</p>
+                                <div class="actions">
+                                    <button class="btn btn-primary" type="button" id="m3-submit">提交答案</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="feedback" id="m3-feedback" role="status" aria-live="polite" hidden></div>
+                        <div class="analysis-actions">
+                            <button class="btn btn-small btn-quiet" type="button" id="m3-analysis-btn" aria-expanded="false" aria-controls="m3-analysis" hidden>
+                                查看答案解析 <span class="chev" aria-hidden="true">⌄</span>
+                            </button>
+                        </div>
+                        <div class="collapse analysis-collapse" id="m3-analysis">
+                            <div class="collapse-inner">
+                                <div class="analysis-inner">
+                                    <div class="analysis-head">
+                                        <h3>答案解析</h3>
+                                        <p>从主程序调用开始，一步一步看结果怎样回到调用处。</p>
+                                    </div>
+                                    <div class="field-label">标准函数定义</div>
+                                    <div class="code-panel static-code" id="m3-standard-code"></div>
+                                    <div id="m3-walkthrough"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <!-- ========================================================
+             模块四 · 自定义函数 · 抽题闯关
+             ======================================================== -->
+        <section class="view" id="view-module4" aria-labelledby="m4-title">
+            <header class="module-topbar">
+                <div class="topbar-inner">
+                    <button class="btn back-btn" type="button" data-view="home">
+                        <span class="back-arrow" aria-hidden="true">←</span>
+                        <span>退出，返回首页</span>
+                    </button>
+                    <span class="topbar-label">2.4 / FUNCTION</span>
+                </div>
+            </header>
+            <div class="page">
+                <header class="module-head reveal">
+                    <p class="kicker">Module 04 · 抽题闯关</p>
+                    <h2 id="m4-title">这一次，函数由你来写</h2>
+                    <p>先选择难度，再随机抽一题。只写函数定义，不写主程序调用；提交后系统会按标准答案判定。</p>
+                </header>
+
+                <article class="card picker-card reveal" id="m4-picker" style="--delay: 0.05s;">
+                    <div class="picker-head">
+                        <div class="card-kicker">STEP 01 / CHOOSE</div>
+                        <h3>先选一个难度</h3>
+                        <p>两档模式都在练同一件事：把中文任务翻译成完整的函数定义。</p>
+                    </div>
+                    <div class="difficulty-grid">
+                        <button class="difficulty-card" type="button" data-difficulty="easy">
+                            <span class="difficulty-kicker">01 · EASY</span>
+                            <h3>简易模式</h3>
+                            <p>给出挖空的函数框架，补全函数名、参数列表、函数体表达式和 return 的返回对象。</p>
+                            <span class="difficulty-cta">补全代码</span>
+                        </button>
+                        <button class="difficulty-card" type="button" data-difficulty="hard">
+                            <span class="difficulty-kicker">02 · HARD</span>
+                            <h3>困难模式</h3>
+                            <p>只给中文任务说明，从空白代码框里独立写出完整的函数定义。</p>
+                            <span class="difficulty-cta">独立编写</span>
+                        </button>
+                    </div>
+                    <p class="picker-note">每次抽题都会更换函数和参数。判定与运行都在本页完成，不需要网络。</p>
+                </article>
+
+                <article class="card play-card" id="m4-play" hidden>
+                    <div class="quiz-top">
+                        <div class="quiz-top-left">
+                            <span class="game-badge diff-mode-badge" id="m4-mode">简易模式</span>
+                            <span class="quiz-count">第 <b id="m4-no">1</b> 题</span>
+                            <span class="combo" id="m4-combo">连对 <b>0</b></span>
+                        </div>
+                        <div class="quiz-top-actions">
+                            <button class="btn btn-small btn-quiet" type="button" id="m4-change">更换难度</button>
+                            <button class="btn btn-small btn-quiet" type="button" id="m4-new">换一题 <span aria-hidden="true">↻</span></button>
+                        </div>
+                    </div>
+                    <div class="swap-target" id="m4-qbody">
+                        <div class="task-box">
+                            <span class="task-label">任务</span>
+                            <div>
+                                <p id="m4-task"></p>
+                                <small>只写函数定义，不需要写主程序调用。</small>
+                            </div>
+                        </div>
+                        <div class="hint-row">
+                            <button class="hint-toggle" type="button" id="m4-hint-btn" aria-expanded="false" aria-controls="m4-hint">
+                                <span class="chev" aria-hidden="true">›</span>
+                                <span>看提示</span>
+                            </button>
+                        </div>
+                        <div class="collapse hint-collapse" id="m4-hint">
+                            <div class="collapse-inner">
+                                <p id="m4-hint-text"></p>
+                            </div>
+                        </div>
+
+                        <div class="easy-wrap" id="m4-easy"></div>
+                        <div class="hard-wrap" id="m4-hard" hidden>
+                            <div class="code-editor">
+                                <div class="code-editor-head">
+                                    <span>answer.py</span>
+                                    <span>写出完整函数定义</span>
+                                </div>
+                                <label class="sr-only" for="m4-hard-input">在代码框中写出完整函数定义</label>
+                                <textarea class="hard-input" id="m4-hard-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="从 def 开始，写出完整函数定义。"></textarea>
+                            </div>
+                        </div>
+
+                        <div class="actions">
+                            <button class="btn btn-primary" type="button" id="m4-submit">提交答案</button>
+                            <button class="btn btn-quiet" type="button" id="m4-reset">重新填写</button>
+                        </div>
+                        <div class="feedback" id="m4-feedback" role="status" aria-live="polite" hidden></div>
+                        <div class="analysis-actions">
+                            <button class="btn btn-small btn-quiet" type="button" id="m4-analysis-btn" aria-expanded="false" aria-controls="m4-analysis" hidden>
+                                查看答案解析 <span class="chev" aria-hidden="true">⌄</span>
+                            </button>
+                        </div>
+                        <div class="collapse analysis-collapse" id="m4-analysis">
+                            <div class="collapse-inner">
+                                <div class="analysis-inner">
+                                    <div class="analysis-head">
+                                        <h3>答案解析</h3>
+                                        <p>先看标准函数定义，再跟着 5 步走读。最后可以改参数，运行一行主程序。</p>
+                                    </div>
+                                    <div class="field-label">标准函数定义</div>
+                                    <div class="code-panel static-code" id="m4-standard-code"></div>
+                                    <div id="m4-walkthrough"></div>
+                                    <div class="run-block">
+                                        <div class="run-head">
+                                            <h4>运行一下</h4>
+                                            <p>参数已经预填，可以改成别的整数。</p>
+                                        </div>
+                                        <div class="run-row">
+                                            <div class="run-field">
+                                                <span class="run-prompt" aria-hidden="true">›</span>
+                                                <label class="sr-only" for="m4-run-input">主程序 print 调用</label>
+                                                <input class="run-input" id="m4-run-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+                                            </div>
+                                            <button class="btn btn-small btn-primary" type="button" id="m4-run">运行</button>
+                                        </div>
+                                        <div class="run-output" id="m4-run-output" role="status" aria-live="polite" hidden></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </section>
+    </main>
+    <script>
+        (function () {
+            "use strict";
+
+            /* ========================================================
+               01. 小工具
+               ======================================================== */
+            const qs = (selector, root = document) => root.querySelector(selector);
+            const qsa = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+            const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const walkthroughs = [];
+
+            function randInt(min, max) {
+                return Math.floor(Math.random() * (max - min + 1)) + min;
+            }
+
+            function pickDifferent(items, previousKey) {
+                const pool = items.filter((item) => item.key !== previousKey);
+                return pool[Math.floor(Math.random() * pool.length)] || items[0];
+            }
+
+            function clamp(value, min, max) {
+                return Math.min(Math.max(value, min), max);
+            }
+
+            function escapeHtml(value) {
+                return String(value)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#39;");
+            }
+
+            function normalizeMathText(value) {
+                return String(value)
+                    .replace(/[\uFF10-\uFF19]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xFEE0))
+                    .replace(/[＋]/g, "+")
+                    .replace(/[－−–—]/g, "-")
+                    .replace(/[＊×]/g, "*")
+                    .replace(/[（]/g, "(")
+                    .replace(/[）]/g, ")")
+                    .replace(/[，]/g, ",")
+                    .replace(/[：]/g, ":");
+            }
+
+            function stripSpaces(value) {
+                return normalizeMathText(value).replace(/\s+/g, "");
+            }
+
+            function normalizeNumberInput(value) {
+                const cleaned = normalizeMathText(value).trim().replace(/\s+/g, "");
+                if (!/^[+-]?\d+$/.test(cleaned)) {
+                    return null;
+                }
+                return Number(cleaned);
+            }
+
+            function formatCall(name, args) {
+                return `print(${name}(${args.join(", ")}))`;
+            }
+
+            function paramText(params, args) {
+                return params.map((param, index) => `${param} = ${args[index]}`).join(" · ");
+            }
+
+            function describeCalc(expression, params, args, result) {
+                const replacements = {};
+                params.forEach((param, index) => {
+                    const value = args[index];
+                    replacements[param] = value < 0 ? `(${value})` : String(value);
+                });
+                const substituted = expression.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (token) => {
+                    return Object.prototype.hasOwnProperty.call(replacements, token) ? replacements[token] : token;
+                });
+                return `${expression} = ${substituted} = ${result}`;
+            }
+
+            function restartAnimation(element, className) {
+                if (!element || !className) {
+                    return;
+                }
+                element.classList.remove(className);
+                void element.offsetWidth;
+                element.classList.add(className);
+            }
+
+            function setCollapse(element, open) {
+                if (!element) {
+                    return;
+                }
+                element.classList.toggle("is-open", open);
+            }
+
+            function swapContent(element, update, done) {
+                if (!element || element.classList.contains("is-leaving") || element.classList.contains("is-entering")) {
+                    return false;
+                }
+                if (prefersReducedMotion) {
+                    update();
+                    if (typeof done === "function") {
+                        done();
+                    }
+                    return true;
+                }
+                element.classList.add("is-leaving");
+                window.setTimeout(() => {
+                    update();
+                    element.classList.remove("is-leaving");
+                    element.classList.add("is-entering");
+                    window.setTimeout(() => {
+                        element.classList.remove("is-entering");
+                        if (typeof done === "function") {
+                            done();
+                        }
+                    }, 430);
+                }, 185);
+                return true;
+            }
+
+            function showFeedback(element, type, title, bodyHtml) {
+                if (!element) {
+                    return;
+                }
+                const icon = type === "correct" ? "✓" : type === "wrong" ? "!" : "i";
+                element.className = `feedback ${type}`;
+                element.innerHTML = `
+                    <span class="feedback-icon" aria-hidden="true">${icon}</span>
+                    <div class="feedback-body">
+                        <strong>${title}</strong>
+                        <p>${bodyHtml}</p>
+                    </div>
+                `;
+                element.hidden = false;
+                restartAnimation(element, "is-showing");
+            }
+
+            function hideFeedback(element) {
+                if (!element) {
+                    return;
+                }
+                element.hidden = true;
+                element.className = "feedback";
+                element.innerHTML = "";
+            }
+
+            function renderFunctionDefinition(container, fn) {
+                if (!container) {
+                    return;
+                }
+                const params = fn.params.join(", ");
+                container.innerHTML = `
+                    <div class="static-line"><span class="ln">1</span><code>def ${escapeHtml(fn.name)}(${escapeHtml(params)}):</code></div>
+                    <div class="static-line"><span class="ln">2</span><code><span class="indent"></span>result = ${escapeHtml(fn.expr)}</code></div>
+                    <div class="static-line"><span class="ln">3</span><code><span class="indent"></span>return result</code></div>
+                `;
+            }
+
+            /* ========================================================
+               02. 表达式解析与判定
+               ======================================================== */
+            function tokenizeExpression(source) {
+                const text = normalizeMathText(source);
+                const tokens = [];
+                let index = 0;
+                while (index < text.length) {
+                    const char = text[index];
+                    if (/\s/.test(char)) {
+                        index += 1;
+                        continue;
+                    }
+                    if (/[0-9]/.test(char)) {
+                        let end = index;
+                        while (end < text.length && /[0-9]/.test(text[end])) {
+                            end += 1;
+                        }
+                        tokens.push({ type: "number", value: Number(text.slice(index, end)) });
+                        index = end;
+                        continue;
+                    }
+                    if (/[A-Za-z_]/.test(char)) {
+                        let end = index;
+                        while (end < text.length && /[A-Za-z0-9_]/.test(text[end])) {
+                            end += 1;
+                        }
+                        tokens.push({ type: "name", value: text.slice(index, end) });
+                        index = end;
+                        continue;
+                    }
+                    if ("+-*()".includes(char)) {
+                        tokens.push({ type: char, value: char });
+                        index += 1;
+                        continue;
+                    }
+                    throw new Error("Unsupported symbol");
+                }
+                return tokens;
+            }
+
+            function evaluateExpression(source, environment) {
+                const tokens = tokenizeExpression(source);
+                let position = 0;
+
+                function peek(type) {
+                    return tokens[position] && tokens[position].type === type;
+                }
+
+                function consume(type) {
+                    if (!peek(type)) {
+                        throw new Error("Unexpected expression");
+                    }
+                    const token = tokens[position];
+                    position += 1;
+                    return token;
+                }
+
+                function parseUnary() {
+                    if (peek("+")) {
+                        consume("+");
+                        return parseUnary();
+                    }
+                    if (peek("-")) {
+                        consume("-");
+                        return -parseUnary();
+                    }
+                    return parsePrimary();
+                }
+
+                function parseTerm() {
+                    let value = parseUnary();
+                    while (peek("*")) {
+                        consume("*");
+                        value *= parseUnary();
+                    }
+                    return value;
+                }
+
+                function parseExpression() {
+                    let value = parseTerm();
+                    while (peek("+") || peek("-")) {
+                        const operator = tokens[position].type;
+                        position += 1;
+                        const right = parseTerm();
+                        value = operator === "+" ? value + right : value - right;
+                    }
+                    return value;
+                }
+
+                function parsePrimary() {
+                    if (peek("number")) {
+                        return consume("number").value;
+                    }
+                    if (peek("name")) {
+                        const name = consume("name").value;
+                        if (!Object.prototype.hasOwnProperty.call(environment, name)) {
+                            throw new Error("Unknown variable");
+                        }
+                        return Number(environment[name]);
+                    }
+                    if (peek("(")) {
+                        consume("(");
+                        const value = parseExpression();
+                        consume(")");
+                        return value;
+                    }
+                    throw new Error("Unexpected token");
+                }
+
+                const result = parseExpression();
+                if (position !== tokens.length || !Number.isFinite(result)) {
+                    throw new Error("Invalid expression");
+                }
+                return result;
+            }
+
+            function testValueSets(count) {
+                const patterns = [
+                    [1, 2, 3],
+                    [2, 5, 7],
+                    [-1, 3, 4],
+                    [0, 2, 5],
+                    [7, 1, 5],
+                    [-2, -3, 4],
+                    [10, 4, 2],
+                    [3, 3, 3],
+                    [6, 0, 9],
+                    [-4, 6, 1],
+                    [12, -5, 2],
+                    [4, 8, -3]
+                ];
+                return patterns.map((row) => row.slice(0, count));
+            }
+
+            function expressionsMatch(userExpression, expectedExpression, variables) {
+                if (!String(userExpression).trim()) {
+                    return false;
+                }
+                const suites = testValueSets(variables.length);
+                for (const suite of suites) {
+                    const environment = {};
+                    variables.forEach((variable, index) => {
+                        environment[variable] = suite[index];
+                    });
+                    try {
+                        const expected = evaluateExpression(expectedExpression, environment);
+                        const actual = evaluateExpression(userExpression, environment);
+                        if (actual !== expected) {
+                            return false;
+                        }
+                    } catch (error) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            function parseParamList(value) {
+                const cleaned = normalizeMathText(value).trim();
+                if (!cleaned) {
+                    return [];
+                }
+                return cleaned.split(",").map((part) => part.trim());
+            }
+
+            function validateEasyAnswer(template, values) {
+                const nameOk = stripSpaces(values.name) === template.name;
+                const userParams = parseParamList(values.params);
+                const paramsOk = userParams.length === template.params.length
+                    && userParams.every((param, index) => param === template.params[index]);
+                const expressionOk = expressionsMatch(values.expr, template.expr, template.params);
+                const returnOk = stripSpaces(values.returnValue) === "result";
+                return {
+                    correct: nameOk && paramsOk && expressionOk && returnOk,
+                    marks: {
+                        name: nameOk,
+                        params: paramsOk,
+                        expr: expressionOk,
+                        returnValue: returnOk
+                    }
+                };
+            }
+
+            function normalizeCodeLines(raw) {
+                return normalizeMathText(raw)
+                    .replace(/\r\n?/g, "\n")
+                    .split("\n")
+                    .map((line) => line.replace(/#.*$/, "").trim())
+                    .filter((line) => line.length > 0);
+            }
+
+            function validateHardAnswer(raw, template) {
+                const lines = normalizeCodeLines(raw);
+                if (lines.length < 2) {
+                    return { ok: false, reason: "structure" };
+                }
+                const header = lines[0].match(/^def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^()]*)\)\s*:$/);
+                if (!header) {
+                    return { ok: false, reason: "structure" };
+                }
+                if (header[1] !== template.name) {
+                    return { ok: false, reason: "name" };
+                }
+                const params = parseParamList(header[2]);
+                if (params.length !== template.params.length
+                    || !params.every((param, index) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(param) && param === template.params[index])) {
+                    return { ok: false, reason: "params" };
+                }
+
+                const statements = [];
+                let returnExpression = null;
+                const body = lines.slice(1);
+                for (let index = 0; index < body.length; index += 1) {
+                    const line = body[index];
+                    if (/^return\b/.test(line)) {
+                        const match = line.match(/^return\s+(.+)$/);
+                        if (!match || index !== body.length - 1) {
+                            return { ok: false, reason: "structure" };
+                        }
+                        returnExpression = match[1].trim();
+                        continue;
+                    }
+                    const assignment = line.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/);
+                    if (!assignment) {
+                        return { ok: false, reason: "structure" };
+                    }
+                    statements.push({ name: assignment[1], expression: assignment[2].trim() });
+                }
+
+                if (!returnExpression) {
+                    return { ok: false, reason: "structure" };
+                }
+
+                const suites = testValueSets(template.params.length);
+                for (const suite of suites) {
+                    const environment = {};
+                    template.params.forEach((param, index) => {
+                        environment[param] = suite[index];
+                    });
+                    try {
+                        statements.forEach((statement) => {
+                            environment[statement.name] = evaluateExpression(statement.expression, environment);
+                        });
+                        const actual = evaluateExpression(returnExpression, environment);
+                        const expected = template.formula(...suite);
+                        if (actual !== expected) {
+                            return { ok: false, reason: "logic" };
+                        }
+                    } catch (error) {
+                        return { ok: false, reason: "structure" };
+                    }
+                }
+                return { ok: true, reason: "" };
+            }
+
+            const HARD_REASON_TEXT = {
+                name: "函数名与题目要求不一致。",
+                params: "参数列表与题目要求不一致。",
+                structure: "函数结构还不完整，检查 def、缩进和 return。",
+                logic: "运算逻辑还不对，再检查函数体表达式。"
+            };
+
+            function runPrintCall(raw, template) {
+                const normalized = normalizeMathText(raw).trim();
+                const match = normalized.match(/^print\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)\)\s*\)$/);
+                if (!match) {
+                    return { ok: false, message: "请写成 print(函数名(参数)) 的形式。" };
+                }
+                if (match[1] !== template.name) {
+                    return { ok: false, message: `这一题要运行 ${template.name}。` };
+                }
+                const argumentText = match[2].trim();
+                const rawArguments = argumentText ? argumentText.split(",").map((part) => part.trim()) : [];
+                if (rawArguments.length !== template.params.length) {
+                    return { ok: false, message: `这个函数需要 ${template.params.length} 个参数用逗号分隔。` };
+                }
+                const values = rawArguments.map((part) => normalizeNumberInput(part));
+                if (values.some((value) => value === null)) {
+                    return { ok: false, message: "参数请填写整数。" };
+                }
+                return { ok: true, value: template.formula(...values) };
+            }
+
+            /* ========================================================
+               03. 分步走读组件
+               ======================================================== */
+            function buildWalkthroughConfig(options) {
+                const {
+                    name,
+                    params,
+                    args,
+                    expr,
+                    result,
+                    filename,
+                    explain,
+                    steps
+                } = options;
+                const call = formatCall(name, args);
+                const valuesText = paramText(params, args);
+                const calculation = describeCalc(expr, params, args, result);
+                const lineTags = {
+                    call: [{ text: "调用处", tone: "" }],
+                    name: [{ text: "函数名", tone: "blue" }, { text: "参数", tone: "green" }],
+                    body: [{ text: "函数体", tone: "orange" }],
+                    result: [{ text: "返回值", tone: "purple" }]
+                };
+                return {
+                    filename: filename || "walkthrough.py",
+                    stepLineIndexes: [0, 1, 2, 3, 0],
+                    lines: [
+                        {
+                            label: "调用处",
+                            tone: "",
+                            accent: "blue",
+                            tags: lineTags.call,
+                            html: escapeHtml(call),
+                            explain: explain.call
+                        },
+                        {
+                            label: "函数名 + 参数",
+                            tone: "",
+                            accent: "green",
+                            tags: lineTags.name,
+                            html: `def <span class="tok tok-name">${escapeHtml(name)}</span>(<span class="tok tok-param">${escapeHtml(params.join(", "))}</span>):`,
+                            explain: explain.definition
+                        },
+                        {
+                            label: "函数体",
+                            tone: "orange",
+                            accent: "orange",
+                            tags: lineTags.body,
+                            html: `<span class="indent"></span><span class="tok tok-body">result = ${escapeHtml(expr)}</span>`,
+                            explain: explain.body
+                        },
+                        {
+                            label: "返回值",
+                            tone: "purple",
+                            accent: "purple",
+                            tags: lineTags.result,
+                            html: `<span class="indent"></span>return <span class="tok tok-return">result</span>`,
+                            explain: explain.returnValue
+                        }
+                    ],
+                    steps: [
+                        {
+                            title: "主程序遇到函数调用",
+                            short: "调用 / 准备传参",
+                            description: steps.call,
+                            data: {
+                                params: valuesText,
+                                result: "—",
+                                returned: "—",
+                                output: "—"
+                            }
+                        },
+                        {
+                            title: "跳转到函数定义",
+                            short: "参数接住数据",
+                            description: steps.definition,
+                            data: {
+                                params: valuesText,
+                                result: "—",
+                                returned: "—",
+                                output: "—"
+                            }
+                        },
+                        {
+                            title: "执行函数体",
+                            short: "算出结果",
+                            description: steps.body,
+                            data: {
+                                params: valuesText,
+                                result: String(result),
+                                returned: "—",
+                                output: "—"
+                            }
+                        },
+                        {
+                            title: "return 带回结果",
+                            short: "交回调用处",
+                            description: steps.returnValue,
+                            data: {
+                                params: valuesText,
+                                result: String(result),
+                                returned: String(result),
+                                output: "—"
+                            }
+                        },
+                        {
+                            title: "回到调用处",
+                            short: "输出结果",
+                            description: steps.output,
+                            data: {
+                                params: valuesText,
+                                result: String(result),
+                                returned: String(result),
+                                output: String(result)
+                            }
+                        }
+                    ]
+                };
+            }
+
+            function makeGenericCopy(name, params, args, expr, result) {
+                const call = formatCall(name, args);
+                const argsText = args.join("、");
+                const paramsText = params.join("、");
+                const calculation = describeCalc(expr, params, args, result);
+                return {
+                    explain: {
+                        call: `主程序执行到 ${call}，先把 ${argsText} 交给函数。`,
+                        definition: `执行流进入函数定义；${paramsText} 是参数，分别接住 ${argsText}。`,
+                        body: `函数体计算 ${calculation}，把结果 ${result} 存入 result。`,
+                        returnValue: `return 把 result 里的 ${result} 交回调用处，函数结束。`
+                    },
+                    steps: {
+                        call: `程序读到 ${call}，暂停当前行，准备把 ${argsText} 传给函数。`,
+                        definition: `跳转到 def ${name}；参数 ${paramsText} 依次接住 ${argsText}。`,
+                        body: `执行函数体：${calculation}，把 ${result} 存入 result。`,
+                        returnValue: `return 把 result 里的 ${result} 交回调用处。`,
+                        output: `回到调用处，${call} 得到返回值 ${result}，print 输出 ${result}。`
+                    }
+                };
+            }
+
+            function createWalkthrough(root, initialConfig) {
+                if (!root) {
+                    return null;
+                }
+                root.classList.add("walkthrough");
+                root.innerHTML = `
+                    <div class="wt-grid">
+                        <div class="wt-main">
+                            <div class="code-panel wt-code-panel">
+                                <div class="code-head">
+                                    <span class="code-title" data-role="filename">walkthrough.py</span>
+                                    <span class="code-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                                </div>
+                                <div class="wt-code-scroll">
+                                    <div class="wt-lines" data-role="lines" role="group" aria-label="点击代码行查看讲解"></div>
+                                </div>
+                            </div>
+                            <div class="wt-explain" data-role="explain" aria-live="polite">
+                                <div class="wt-explain-top">
+                                    <span class="wt-explain-label">这一行</span>
+                                    <span class="line-badge" data-role="badge"></span>
+                                    <span class="wt-explain-label" style="margin-left: auto;">点击代码行切换</span>
+                                </div>
+                                <p data-role="explain-text"></p>
+                            </div>
+                            <div class="wt-step-note" data-role="step-note" aria-live="polite">
+                                <span class="step-kicker" data-role="step-kicker">STEP 01 / 05</span>
+                                <div>
+                                    <h4 data-role="step-title"></h4>
+                                    <p data-role="step-desc"></p>
+                                </div>
+                            </div>
+                            <div class="wt-data" aria-label="当前数据">
+                                <div class="wt-data-head">
+                                    <span>当前数据</span>
+                                    <span data-role="data-step">步骤 1 / 5</span>
+                                </div>
+                                <div class="wt-data-grid" data-role="data-grid">
+                                    <div class="wt-data-cell"><span>参数</span><strong data-data="params"></strong></div>
+                                    <div class="wt-data-cell"><span>result</span><strong data-data="result"></strong></div>
+                                    <div class="wt-data-cell"><span>返回值</span><strong data-data="returned"></strong></div>
+                                    <div class="wt-data-cell"><span>输出</span><strong data-data="output"></strong></div>
+                                </div>
+                            </div>
+                            <div class="wt-controls">
+                                <button class="btn" type="button" data-action="prev">上一步</button>
+                                <button class="btn" type="button" data-action="next">下一步</button>
+                                <button class="btn wt-auto" type="button" data-action="auto" aria-pressed="false">
+                                    <span class="auto-icon" aria-hidden="true"></span>
+                                    <span data-role="auto-label">自动播放</span>
+                                </button>
+                                <button class="btn" type="button" data-action="reset">重置</button>
+                            </div>
+                        </div>
+                        <aside class="wt-side" aria-label="执行流程">
+                            <div class="wt-side-head">
+                                <span>执行流程</span>
+                                <span class="wt-count" data-role="count">1 / 5</span>
+                            </div>
+                            <ol class="wt-flow" data-role="flow"></ol>
+                        </aside>
+                    </div>
+                `;
+
+                const elements = {
+                    filename: qs('[data-role="filename"]', root),
+                    lines: qs('[data-role="lines"]', root),
+                    explain: qs('[data-role="explain"]', root),
+                    badge: qs('[data-role="badge"]', root),
+                    explainText: qs('[data-role="explain-text"]', root),
+                    stepNote: qs('[data-role="step-note"]', root),
+                    stepKicker: qs('[data-role="step-kicker"]', root),
+                    stepTitle: qs('[data-role="step-title"]', root),
+                    stepDesc: qs('[data-role="step-desc"]', root),
+                    dataStep: qs('[data-role="data-step"]', root),
+                    dataGrid: qs('[data-role="data-grid"]', root),
+                    flow: qs('[data-role="flow"]', root),
+                    count: qs('[data-role="count"]', root),
+                    prev: qs('[data-action="prev"]', root),
+                    next: qs('[data-action="next"]', root),
+                    auto: qs('[data-action="auto"]', root),
+                    autoLabel: qs('[data-role="auto-label"]', root),
+                    reset: qs('[data-action="reset"]', root)
+                };
+                const dataCells = {
+                    params: qs('[data-data="params"]', root),
+                    result: qs('[data-data="result"]', root),
+                    returned: qs('[data-data="returned"]', root),
+                    output: qs('[data-data="output"]', root)
+                };
+
+                let currentConfig = null;
+                let currentStep = 0;
+                let selectedLine = 0;
+                let autoTimer = null;
+
+                function stopAuto() {
+                    if (autoTimer !== null) {
+                        window.clearInterval(autoTimer);
+                        autoTimer = null;
+                    }
+                    updateAutoUI();
+                }
+
+                function updateAutoUI() {
+                    const running = autoTimer !== null;
+                    elements.auto.classList.toggle("is-running", running);
+                    elements.auto.setAttribute("aria-pressed", String(running));
+                    elements.auto.setAttribute("aria-label", running ? "暂停自动播放" : "自动播放");
+                    elements.autoLabel.textContent = running ? "暂停" : "自动播放";
+                }
+
+                function selectLine(index, animate) {
+                    if (!currentConfig || !currentConfig.lines[index]) {
+                        return;
+                    }
+                    selectedLine = index;
+                    const line = currentConfig.lines[index];
+                    qsa(".wt-line", elements.lines).forEach((button, buttonIndex) => {
+                        const active = buttonIndex === index;
+                        button.classList.toggle("is-selected", active);
+                        button.setAttribute("aria-pressed", String(active));
+                    });
+                    elements.badge.textContent = line.label;
+                    elements.badge.className = `line-badge ${line.tone ? `tag-${line.tone}` : ""}`.trim();
+                    elements.explainText.textContent = line.explain;
+                    if (animate) {
+                        restartAnimation(elements.explain, "is-updating");
+                    }
+                }
+
+                function updateFlow() {
+                    if (!currentConfig) {
+                        return;
+                    }
+                    qsa(".wt-flow li", elements.flow).forEach((item, index) => {
+                        const isDone = index < currentStep;
+                        const isCurrent = index === currentStep;
+                        item.classList.toggle("is-done", isDone);
+                        item.classList.toggle("is-current", isCurrent);
+                        if (isCurrent) {
+                            item.setAttribute("aria-current", "step");
+                        } else {
+                            item.removeAttribute("aria-current");
+                        }
+                        const number = qs(".flow-num", item);
+                        if (number) {
+                            number.textContent = isDone ? "✓" : String(index + 1);
+                        }
+                    });
+                    elements.count.textContent = `${currentStep + 1} / ${currentConfig.steps.length}`;
+                    elements.dataStep.textContent = `步骤 ${currentStep + 1} / ${currentConfig.steps.length}`;
+                }
+
+                function highlightStepLine() {
+                    if (!currentConfig) {
+                        return;
+                    }
+                    const lineIndexes = currentConfig.stepLineIndexes || [0, 1, 2, 3, 0];
+                    const activeLine = lineIndexes[currentStep] ?? 0;
+                    qsa(".wt-line", elements.lines).forEach((button, index) => {
+                        const active = index === activeLine;
+                        button.classList.toggle("is-step-active", active);
+                        if (active) {
+                            button.setAttribute("aria-current", "step");
+                        } else {
+                            button.removeAttribute("aria-current");
+                        }
+                    });
+                }
+
+                function renderStep(index, animate) {
+                    if (!currentConfig) {
+                        return;
+                    }
+                    currentStep = clamp(index, 0, currentConfig.steps.length - 1);
+                    const step = currentConfig.steps[currentStep];
+                    elements.stepKicker.textContent = `STEP 0${currentStep + 1} / 05`;
+                    elements.stepTitle.textContent = step.title;
+                    elements.stepDesc.textContent = step.description;
+                    dataCells.params.textContent = step.data.params;
+                    dataCells.result.textContent = step.data.result;
+                    dataCells.returned.textContent = step.data.returned;
+                    dataCells.output.textContent = step.data.output;
+                    highlightStepLine();
+                    elements.prev.disabled = currentStep === 0;
+                    elements.next.disabled = currentStep === currentConfig.steps.length - 1;
+                    updateFlow();
+                    if (animate) {
+                        restartAnimation(elements.stepNote, "is-updating");
+                        restartAnimation(elements.dataGrid, "is-updating");
+                    }
+                }
+
+                function startAuto() {
+                    stopAuto();
+                    if (currentStep >= currentConfig.steps.length - 1) {
+                        renderStep(0, true);
+                    }
+                    autoTimer = window.setInterval(() => {
+                        if (currentStep >= currentConfig.steps.length - 1) {
+                            stopAuto();
+                            return;
+                        }
+                        renderStep(currentStep + 1, true);
+                        if (currentStep >= currentConfig.steps.length - 1) {
+                            stopAuto();
+                        }
+                    }, 1800);
+                    updateAutoUI();
+                }
+
+                function setConfig(config) {
+                    if (!config) {
+                        return;
+                    }
+                    stopAuto();
+                    currentConfig = config;
+                    currentStep = 0;
+                    selectedLine = 0;
+                    elements.filename.textContent = config.filename || "walkthrough.py";
+                    elements.lines.innerHTML = config.lines.map((line, index) => {
+                        const tags = line.tags.map((tag) => {
+                            return `<span class="mini-tag ${tag.tone ? `tag-${tag.tone}` : "tag-call"}">${tag.text}</span>`;
+                        }).join("");
+                        return `
+                            <button class="wt-line line-${line.accent || "neutral"}" type="button" data-line="${index}" aria-pressed="false" aria-label="第 ${index + 1} 行：${line.label}">
+                                <span class="ln">${index + 1}</span>
+                                <code>${line.html}</code>
+                                <span class="wt-line-tags">${tags}</span>
+                            </button>
+                        `;
+                    }).join("");
+                    elements.flow.innerHTML = config.steps.map((step, index) => {
+                        return `
+                            <li>
+                                <span class="flow-num">${index + 1}</span>
+                                <span class="flow-copy">
+                                    <strong>${step.title}</strong>
+                                    <small>${step.short}</small>
+                                </span>
+                            </li>
+                        `;
+                    }).join("");
+                    elements.count.textContent = `1 / ${config.steps.length}`;
+                    selectLine(0, false);
+                    renderStep(0, false);
+                    updateAutoUI();
+                }
+
+                elements.lines.addEventListener("click", (event) => {
+                    const button = event.target.closest(".wt-line");
+                    if (!button) {
+                        return;
+                    }
+                    selectLine(Number(button.dataset.line), true);
+                });
+                elements.prev.addEventListener("click", () => {
+                    stopAuto();
+                    renderStep(currentStep - 1, true);
+                });
+                elements.next.addEventListener("click", () => {
+                    stopAuto();
+                    renderStep(currentStep + 1, true);
+                });
+                elements.reset.addEventListener("click", () => {
+                    stopAuto();
+                    renderStep(0, true);
+                });
+                elements.auto.addEventListener("click", () => {
+                    if (autoTimer !== null) {
+                        stopAuto();
+                    } else {
+                        startAuto();
+                    }
+                });
+
+                const instance = {
+                    root,
+                    setConfig,
+                    reset() {
+                        stopAuto();
+                        renderStep(0, true);
+                    },
+                    stopAuto,
+                    get step() {
+                        return currentStep;
+                    },
+                    get selectedLine() {
+                        return selectedLine;
+                    }
+                };
+
+                walkthroughs.push(instance);
+                if (initialConfig) {
+                    setConfig(initialConfig);
+                }
+                return instance;
+            }
+
+            /* ========================================================
+               04. 首页与模块一
+               ======================================================== */
+            const ModuleOne = {
+                init() {
+                    qsa("#view-module1 .reveal").forEach((card, index) => {
+                        card.style.setProperty("--delay", `${Math.min(index * 0.055, 0.22)}s`);
+                    });
+                }
+            };
+
+            /* ========================================================
+               05. 模块二 · 课堂实例
+               ======================================================== */
+            const MODULE_TWO_EXAMPLES = {
+                add: {
+                    title: "add · 两数求和",
+                    call: "print(add(4, 5))",
+                    output: "9",
+                    name: "add",
+                    params: ["num1", "num2"],
+                    args: [4, 5],
+                    expr: "num1 + num2",
+                    result: 9,
+                    filename: "add_demo.py"
+                },
+                area: {
+                    title: "area · 长方形面积",
+                    call: "print(area(3, 5))",
+                    output: "15",
+                    name: "area",
+                    params: ["width", "height"],
+                    args: [3, 5],
+                    expr: "width * height",
+                    result: 15,
+                    filename: "area_demo.py"
+                }
+            };
+
+            const ModuleTwo = {
+                current: "add",
+                walkthrough: null,
+                switching: false,
+
+                configFor(key) {
+                    const example = MODULE_TWO_EXAMPLES[key];
+                    const copy = makeGenericCopy(example.name, example.params, example.args, example.expr, example.result);
+                    return buildWalkthroughConfig({
+                        name: example.name,
+                        params: example.params,
+                        args: example.args,
+                        expr: example.expr,
+                        result: example.result,
+                        filename: example.filename,
+                        explain: copy.explain,
+                        steps: copy.steps
+                    });
+                },
+
+                updateTabs(key) {
+                    qsa("[data-example]", qs("#view-module2")).forEach((tab) => {
+                        const selected = tab.dataset.example === key;
+                        tab.setAttribute("aria-selected", String(selected));
+                    });
+                    const panel = qs("#m2-example-panel");
+                    const tab = qs(`[data-example="${key}"]`, qs("#view-module2"));
+                    if (panel && tab) {
+                        panel.setAttribute("aria-labelledby", tab.id);
+                    }
+                },
+
+                updateCaption(key) {
+                    const example = MODULE_TWO_EXAMPLES[key];
+                    qs("#m2-example-title").textContent = example.title;
+                    qs("#m2-example-call").textContent = example.call;
+                    qs("#m2-example-output").textContent = example.output;
+                },
+
+                select(key) {
+                    if (key === this.current || this.switching || !MODULE_TWO_EXAMPLES[key]) {
+                        return;
+                    }
+                    this.switching = true;
+                    this.walkthrough.stopAuto();
+                    const body = qs("#m2-example-panel");
+                    const changed = swapContent(body, () => {
+                        this.current = key;
+                        this.updateTabs(key);
+                        this.updateCaption(key);
+                        this.walkthrough.setConfig(this.configFor(key));
+                    }, () => {
+                        this.switching = false;
+                    });
+                    if (!changed) {
+                        this.switching = false;
+                    }
+                },
+
+                init() {
+                    this.walkthrough = createWalkthrough(qs("#m2-walkthrough"), this.configFor(this.current));
+                    this.updateTabs(this.current);
+                    this.updateCaption(this.current);
+                    qsa("[data-example]", qs("#view-module2")).forEach((tab) => {
+                        tab.addEventListener("click", () => this.select(tab.dataset.example));
+                    });
+                },
+
+                stopAuto() {
+                    if (this.walkthrough) {
+                        this.walkthrough.stopAuto();
+                    }
+                }
+            };
+
+            /* ========================================================
+               06. 模块三 · 实战演练
+               ======================================================== */
+            const MODULE_THREE_FUNCTIONS = [
+                {
+                    key: "difference",
+                    name: "difference",
+                    params: ["a", "b"],
+                    expr: "a - b",
+                    formula: (a, b) => a - b,
+                    argGen() {
+                        const b = randInt(-12, 18);
+                        const a = randInt(b + 1, Math.min(30, b + 18));
+                        return [a, b];
+                    }
+                },
+                {
+                    key: "double",
+                    name: "double",
+                    params: ["num"],
+                    expr: "num * 2",
+                    formula: (num) => num * 2,
+                    argGen() {
+                        return [randInt(-20, 30)];
+                    }
+                },
+                {
+                    key: "area",
+                    name: "area",
+                    params: ["width", "height"],
+                    expr: "width * height",
+                    formula: (width, height) => width * height,
+                    argGen() {
+                        return [randInt(2, 12), randInt(2, 12)];
+                    }
+                },
+                {
+                    key: "add",
+                    name: "add",
+                    params: ["num1", "num2"],
+                    expr: "num1 + num2",
+                    formula: (num1, num2) => num1 + num2,
+                    argGen() {
+                        return [randInt(-15, 20), randInt(-15, 20)];
+                    }
+                },
+                {
+                    key: "product",
+                    name: "product",
+                    params: ["a", "b"],
+                    expr: "a * b",
+                    formula: (a, b) => a * b,
+                    argGen() {
+                        return [randInt(-9, 12), randInt(-9, 12)];
+                    }
+                }
+            ];
+
+            const ModuleThree = {
+                state: {
+                    number: 0,
+                    lastKey: null,
+                    question: null,
+                    answered: false
+                },
+                walkthrough: null,
+                busy: false,
+
+                init() {
+                    this.walkthrough = createWalkthrough(qs("#m3-walkthrough"));
+                    qs("#m3-submit").addEventListener("click", () => this.submit());
+                    qs("#m3-new").addEventListener("click", () => this.nextQuestion(true));
+                    qs("#m3-analysis-btn").addEventListener("click", () => this.toggleAnalysis());
+                    qs("#m3-input").addEventListener("keydown", (event) => {
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            this.submit();
+                        }
+                    });
+                    qs("#m3-input").addEventListener("input", (event) => {
+                        event.target.classList.remove("is-invalid");
+                    });
+                    this.nextQuestion(false);
+                },
+
+                buildQuestion() {
+                    const fn = pickDifferent(MODULE_THREE_FUNCTIONS, this.state.lastKey);
+                    const args = fn.argGen();
+                    const answer = fn.formula(...args);
+                    this.state.lastKey = fn.key;
+                    this.state.number += 1;
+                    this.state.question = {
+                        fn,
+                        args,
+                        answer,
+                        call: formatCall(fn.name, args)
+                    };
+                    this.state.answered = false;
+                },
+
+                walkthroughConfig() {
+                    const question = this.state.question;
+                    if (!question) {
+                        return null;
+                    }
+                    const copy = makeGenericCopy(question.fn.name, question.fn.params, question.args, question.fn.expr, question.answer);
+                    return buildWalkthroughConfig({
+                        name: question.fn.name,
+                        params: question.fn.params,
+                        args: question.args,
+                        expr: question.fn.expr,
+                        result: question.answer,
+                        filename: "read_output.py",
+                        explain: copy.explain,
+                        steps: copy.steps
+                    });
+                },
+
+                renderQuestion() {
+                    const question = this.state.question;
+                    if (!question) {
+                        return;
+                    }
+                    qs("#m3-no").textContent = String(this.state.number);
+                    renderFunctionDefinition(qs("#m3-def-code"), question.fn);
+                    renderFunctionDefinition(qs("#m3-standard-code"), question.fn);
+                    qs("#m3-call").textContent = question.call;
+                    const input = qs("#m3-input");
+                    input.value = "";
+                    input.classList.remove("is-invalid");
+                    hideFeedback(qs("#m3-feedback"));
+                    this.walkthrough.setConfig(this.walkthroughConfig());
+                    this.walkthrough.stopAuto();
+                    this.closeAnalysis();
+                    const analysisButton = qs("#m3-analysis-btn");
+                    analysisButton.hidden = true;
+                    analysisButton.setAttribute("aria-expanded", "false");
+                    analysisButton.innerHTML = '查看答案解析 <span class="chev" aria-hidden="true">⌄</span>';
+                },
+
+                nextQuestion(animate) {
+                    if (this.busy) {
+                        return;
+                    }
+                    const body = qs("#m3-qbody");
+                    const apply = () => {
+                        this.buildQuestion();
+                        this.renderQuestion();
+                    };
+                    if (animate) {
+                        this.busy = true;
+                        this.walkthrough.stopAuto();
+                        const started = swapContent(body, apply, () => {
+                            this.busy = false;
+                        });
+                        if (!started) {
+                            this.busy = false;
+                        }
+                    } else {
+                        apply();
+                    }
+                },
+
+                submit() {
+                    const question = this.state.question;
+                    if (!question) {
+                        return;
+                    }
+                    const input = qs("#m3-input");
+                    const raw = input.value.trim();
+                    if (!raw) {
+                        showFeedback(qs("#m3-feedback"), "note", "还没有填写结果", "先在输入框里写下这行 print 的输出，再提交。");
+                        return;
+                    }
+                    const value = normalizeNumberInput(raw);
+                    if (value === null) {
+                        input.classList.add("is-invalid");
+                        showFeedback(qs("#m3-feedback"), "note", "请输入一个整数", "输出结果应该是一个整数；可以输入负数。");
+                        return;
+                    }
+                    input.classList.remove("is-invalid");
+                    this.state.answered = true;
+                    const correct = value === question.answer;
+                    if (correct) {
+                        showFeedback(
+                            qs("#m3-feedback"),
+                            "correct",
+                            "回答正确",
+                            `<code>${escapeHtml(question.call)}</code> 的输出是 <code>${question.answer}</code>。`
+                        );
+                    } else {
+                        showFeedback(
+                            qs("#m3-feedback"),
+                            "wrong",
+                            "再检查一下",
+                            `正确答案是 <code>${question.answer}</code>。可以展开解析，跟着步骤重新看一遍。`
+                        );
+                    }
+                    const button = qs("#m3-analysis-btn");
+                    button.hidden = false;
+                    button.setAttribute("aria-expanded", String(qs("#m3-analysis").classList.contains("is-open")));
+                },
+
+                toggleAnalysis() {
+                    const analysis = qs("#m3-analysis");
+                    const button = qs("#m3-analysis-btn");
+                    const open = !analysis.classList.contains("is-open");
+                    if (open) {
+                        this.walkthrough.reset();
+                        setCollapse(analysis, true);
+                        button.innerHTML = '收起答案解析 <span class="chev" aria-hidden="true">⌄</span>';
+                    } else {
+                        this.walkthrough.stopAuto();
+                        setCollapse(analysis, false);
+                        button.innerHTML = '查看答案解析 <span class="chev" aria-hidden="true">⌄</span>';
+                    }
+                    button.setAttribute("aria-expanded", String(open));
+                },
+
+                closeAnalysis() {
+                    const analysis = qs("#m3-analysis");
+                    const button = qs("#m3-analysis-btn");
+                    if (analysis) {
+                        this.walkthrough.stopAuto();
+                        setCollapse(analysis, false);
+                    }
+                    if (button) {
+                        button.setAttribute("aria-expanded", "false");
+                    }
+                },
+
+                stopAuto() {
+                    if (this.walkthrough) {
+                        this.walkthrough.stopAuto();
+                    }
+                }
+            };
+
+            /* ========================================================
+               07. 模块四 · 自定义函数 · 抽题闯关
+               ======================================================== */
+            const MODULE_FOUR_TEMPLATES = [
+                {
+                    key: "sum3",
+                    name: "sum3",
+                    params: ["a", "b", "c"],
+                    expr: "a + b + c",
+                    formula: (a, b, c) => a + b + c,
+                    easyTask: "函数名为 sum3，参数依次是 a、b、c。请补全函数，让它返回三个数的和。",
+                    hardTask: "请写一个名为 sum3 的函数，接收 a、b、c 三个数，返回它们的和。",
+                    hint: "三个数相加用 +。先算 a + b + c，再返回 result。",
+                    argGen() {
+                        return [randInt(-9, 9), randInt(-9, 9), randInt(-9, 9)];
+                    }
+                },
+                {
+                    key: "perimeter",
+                    name: "perimeter",
+                    params: ["width", "height"],
+                    expr: "2 * (width + height)",
+                    formula: (width, height) => 2 * (width + height),
+                    easyTask: "函数名为 perimeter，参数依次是 width、height。请补全函数，让它返回长方形的周长。",
+                    hardTask: "请写一个名为 perimeter 的函数，接收 width、height，返回长方形的周长。",
+                    hint: "长方形周长 = (长 + 宽) × 2，用 * 表示乘。",
+                    argGen() {
+                        return [randInt(2, 12), randInt(2, 12)];
+                    }
+                },
+                {
+                    key: "square",
+                    name: "square",
+                    params: ["num"],
+                    expr: "num * num",
+                    formula: (num) => num * num,
+                    easyTask: "函数名为 square，参数是 num。请补全函数，让它返回 num 的平方。",
+                    hardTask: "请写一个名为 square 的函数，接收 num，返回它的平方。",
+                    hint: "平方就是 num * num，不要误写成 num * 2。",
+                    argGen() {
+                        return [randInt(-12, 12)];
+                    }
+                },
+                {
+                    key: "volume",
+                    name: "volume",
+                    params: ["length", "width", "height"],
+                    expr: "length * width * height",
+                    formula: (length, width, height) => length * width * height,
+                    easyTask: "函数名为 volume，参数依次是 length、width、height。请补全函数，让它返回长方体的体积。",
+                    hardTask: "请写一个名为 volume 的函数，接收 length、width、height，返回长方体的体积。",
+                    hint: "长方体体积 = 长 × 宽 × 高，用 * 依次相乘。",
+                    argGen() {
+                        return [randInt(2, 8), randInt(2, 8), randInt(2, 8)];
+                    }
+                },
+                {
+                    key: "toSeconds",
+                    name: "toSeconds",
+                    params: ["minute", "second"],
+                    expr: "minute * 60 + second",
+                    formula: (minute, second) => minute * 60 + second,
+                    easyTask: "函数名为 toSeconds，参数依次是 minute、second。请补全函数，让它把分和秒换算成总秒数。",
+                    hardTask: "请写一个名为 toSeconds 的函数，接收 minute、second，返回换算后的总秒数。",
+                    hint: "1 分钟 = 60 秒。先算 minute * 60，再加上 second。",
+                    argGen() {
+                        return [randInt(0, 12), randInt(0, 59)];
+                    }
+                }
+            ];
+
+            const ModuleFour = {
+                state: {
+                    difficulty: null,
+                    number: 0,
+                    combo: 0,
+                    scored: false,
+                    lastKey: null,
+                    template: null,
+                    args: null,
+                    answer: null,
+                    analysisArgs: null,
+                    analysisAnswer: null
+                },
+                walkthrough: null,
+                busy: false,
+
+                init() {
+                    this.picker = qs("#m4-picker");
+                    this.play = qs("#m4-play");
+                    this.qbody = qs("#m4-qbody");
+                    this.easyWrap = qs("#m4-easy");
+                    this.hardWrap = qs("#m4-hard");
+                    this.hardInput = qs("#m4-hard-input");
+                    this.feedback = qs("#m4-feedback");
+                    this.analysis = qs("#m4-analysis");
+                    this.analysisButton = qs("#m4-analysis-btn");
+                    this.walkthrough = createWalkthrough(qs("#m4-walkthrough"));
+
+                    qsa("[data-difficulty]").forEach((button) => {
+                        button.addEventListener("click", () => this.chooseDifficulty(button.dataset.difficulty));
+                    });
+                    qs("#m4-change").addEventListener("click", () => this.showPicker());
+                    qs("#m4-new").addEventListener("click", () => this.nextQuestion(true));
+                    qs("#m4-submit").addEventListener("click", () => this.submit());
+                    qs("#m4-reset").addEventListener("click", () => this.resetAnswer());
+                    qs("#m4-analysis-btn").addEventListener("click", () => this.toggleAnalysis());
+                    qs("#m4-hint-btn").addEventListener("click", () => this.toggleHint());
+                    qs("#m4-run").addEventListener("click", () => this.runExample());
+                    qs("#m4-run-input").addEventListener("keydown", (event) => {
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            this.runExample();
+                        }
+                    });
+                    this.easyWrap.addEventListener("input", (event) => {
+                        if (event.target.classList.contains("code-input")) {
+                            event.target.classList.remove("is-invalid");
+                        }
+                    });
+                    this.hardInput.addEventListener("input", () => {
+                        this.hardInput.classList.remove("is-invalid");
+                    });
+                    this.updateCombo(false);
+                },
+
+                chooseDifficulty(difficulty) {
+                    if (!["easy", "hard"].includes(difficulty)) {
+                        return;
+                    }
+                    this.state.difficulty = difficulty;
+                    this.state.number = 0;
+                    this.state.combo = 0;
+                    this.state.lastKey = null;
+                    this.state.template = null;
+                    this.updateDifficultyCards();
+                    this.updateCombo(false);
+                    this.picker.hidden = true;
+                    this.play.hidden = false;
+                    restartAnimation(this.play, "play-card");
+                    this.renderQuestion();
+                },
+
+                showPicker() {
+                    this.walkthrough.stopAuto();
+                    this.closeAnalysis();
+                    this.play.hidden = true;
+                    this.picker.hidden = false;
+                    this.picker.classList.add("is-visible");
+                    this.updateDifficultyCards();
+                },
+
+                updateDifficultyCards() {
+                    qsa("[data-difficulty]").forEach((button) => {
+                        button.classList.toggle("is-current", button.dataset.difficulty === this.state.difficulty);
+                    });
+                },
+
+                updateMode() {
+                    const easy = this.state.difficulty === "easy";
+                    qs("#m4-mode").textContent = easy ? "简易模式" : "困难模式";
+                },
+
+                updateCombo(animate) {
+                    const combo = qs("#m4-combo");
+                    combo.innerHTML = `连对 <b>${this.state.combo}</b>`;
+                    if (animate) {
+                        restartAnimation(combo, "is-popping");
+                    }
+                },
+
+                buildQuestion() {
+                    const template = pickDifferent(MODULE_FOUR_TEMPLATES, this.state.lastKey);
+                    const args = template.argGen();
+                    const analysisArgs = template.argGen();
+                    this.state.lastKey = template.key;
+                    this.state.template = template;
+                    this.state.args = args;
+                    this.state.answer = template.formula(...args);
+                    this.state.analysisArgs = analysisArgs;
+                    this.state.analysisAnswer = template.formula(...analysisArgs);
+                    this.state.number += 1;
+                    this.state.scored = false;
+                    this.updateMode();
+                },
+
+                renderQuestion() {
+                    this.buildQuestion();
+                    const template = this.state.template;
+                    if (!template) {
+                        return;
+                    }
+                    qs("#m4-no").textContent = String(this.state.number);
+                    qs("#m4-task").textContent = this.state.difficulty === "easy" ? template.easyTask : template.hardTask;
+                    qs("#m4-hint-text").textContent = `提示：${template.hint}`;
+                    qs("#m4-hint-btn").setAttribute("aria-expanded", "false");
+                    qs("#m4-hint-btn").innerHTML = '<span class="chev" aria-hidden="true">›</span><span>看提示</span>';
+                    setCollapse(qs("#m4-hint"), false);
+                    this.renderAnswerArea();
+                    renderFunctionDefinition(qs("#m4-standard-code"), template);
+                    hideFeedback(this.feedback);
+                    this.analysisButton.hidden = true;
+                    this.analysisButton.setAttribute("aria-expanded", "false");
+                    this.analysisButton.innerHTML = '查看答案解析 <span class="chev" aria-hidden="true">⌄</span>';
+                    this.closeAnalysis();
+                    this.walkthrough.setConfig(this.walkthroughConfig());
+                    qs("#m4-run-output").hidden = true;
+                    qs("#m4-run-output").className = "run-output";
+                    qs("#m4-run-output").innerHTML = "";
+                    qs("#m4-run-input").value = formatCall(template.name, this.state.analysisArgs);
+                    this.updateCombo(false);
+                },
+
+                renderAnswerArea() {
+                    const easy = this.state.difficulty === "easy";
+                    this.easyWrap.hidden = !easy;
+                    this.hardWrap.hidden = easy;
+                    if (easy) {
+                        this.easyWrap.innerHTML = `
+                            <div class="code-editor">
+                                <div class="code-editor-head">
+                                    <span>fill_in.py</span>
+                                    <span>补全 4 个空缺</span>
+                                </div>
+                                <div class="easy-code">
+                                    <div class="easy-line">
+                                        <span class="ln">1</span>
+                                        <span class="code-fragment">def <input class="code-input in-name" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="函数名" aria-label="函数名">(<input class="code-input in-params" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="参数列表" aria-label="参数列表">):</span>
+                                    </div>
+                                    <div class="easy-line">
+                                        <span class="ln">2</span>
+                                        <span class="code-fragment"><span class="indent"></span>result = <input class="code-input in-expr" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="函数体表达式" aria-label="函数体表达式"></span>
+                                    </div>
+                                    <div class="easy-line">
+                                        <span class="ln">3</span>
+                                        <span class="code-fragment"><span class="indent"></span>return <input class="code-input in-return" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="返回对象" aria-label="return 的返回对象"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="blank-legend">
+                                <span><b>①</b> 函数名</span>
+                                <span><b>②</b> 参数列表</span>
+                                <span><b>③</b> 函数体表达式</span>
+                                <span><b>④</b> return 的返回对象</span>
+                            </div>
+                        `;
+                    } else {
+                        this.hardInput.value = "";
+                        this.hardInput.classList.remove("is-invalid");
+                    }
+                },
+
+                walkthroughConfig() {
+                    const template = this.state.template;
+                    if (!template) {
+                        return null;
+                    }
+                    const copy = makeGenericCopy(template.name, template.params, this.state.analysisArgs, template.expr, this.state.analysisAnswer);
+                    return buildWalkthroughConfig({
+                        name: template.name,
+                        params: template.params,
+                        args: this.state.analysisArgs,
+                        expr: template.expr,
+                        result: this.state.analysisAnswer,
+                        filename: `${template.name}.py`,
+                        explain: copy.explain,
+                        steps: copy.steps
+                    });
+                },
+
+                getEasyInputs() {
+                    return {
+                        name: qs(".in-name", this.easyWrap),
+                        params: qs(".in-params", this.easyWrap),
+                        expr: qs(".in-expr", this.easyWrap),
+                        returnValue: qs(".in-return", this.easyWrap)
+                    };
+                },
+
+                markEasyField(input, valid) {
+                    if (!input) {
+                        return;
+                    }
+                    input.classList.toggle("is-invalid", !valid);
+                },
+
+                submit() {
+                    const template = this.state.template;
+                    if (!template) {
+                        return;
+                    }
+                    let correct = false;
+                    let feedbackBody = "";
+                    if (this.state.difficulty === "easy") {
+                        const inputs = this.getEasyInputs();
+                        const values = {
+                            name: inputs.name.value,
+                            params: inputs.params.value,
+                            expr: inputs.expr.value,
+                            returnValue: inputs.returnValue.value
+                        };
+                        if (!values.name.trim() || !values.params.trim() || !values.expr.trim() || !values.returnValue.trim()) {
+                            Object.entries(values).forEach(([key, value]) => {
+                                this.markEasyField(inputs[key], value.trim().length > 0);
+                            });
+                            showFeedback(this.feedback, "note", "还没有补全", "先把 4 个空缺都填上，再提交判定。");
+                            return;
+                        }
+                        const result = validateEasyAnswer(template, values);
+                        correct = result.correct;
+                        this.markEasyField(inputs.name, result.marks.name);
+                        this.markEasyField(inputs.params, result.marks.params);
+                        this.markEasyField(inputs.expr, result.marks.expr);
+                        this.markEasyField(inputs.returnValue, result.marks.returnValue);
+                        feedbackBody = correct
+                            ? "函数名、参数、函数体表达式和返回对象都对上了。"
+                            : "标出的空缺还需要再看一眼，也可以展开答案解析。";
+                    } else {
+                        const raw = this.hardInput.value;
+                        if (!raw.trim()) {
+                            this.hardInput.classList.add("is-invalid");
+                            showFeedback(this.feedback, "note", "还没有写函数", "从 def 开始，把完整的函数定义写在代码框里。");
+                            return;
+                        }
+                        const result = validateHardAnswer(raw, template);
+                        correct = result.ok;
+                        this.hardInput.classList.remove("is-invalid");
+                        feedbackBody = correct
+                            ? "函数名、参数和运算逻辑都正确。"
+                            : HARD_REASON_TEXT[result.reason] || "再检查一下函数定义。";
+                    }
+
+                    if (correct) {
+                        showFeedback(this.feedback, "correct", "漂亮，函数写对了！", feedbackBody);
+                        if (!this.state.scored) {
+                            this.state.scored = true;
+                            this.state.combo += 1;
+                            this.updateCombo(true);
+                        }
+                    } else {
+                        showFeedback(this.feedback, "wrong", "再检查一下", feedbackBody);
+                        if (!this.state.scored && this.state.combo !== 0) {
+                            this.state.combo = 0;
+                            this.updateCombo(true);
+                        }
+                    }
+                    this.analysisButton.hidden = false;
+                    this.analysisButton.setAttribute("aria-expanded", String(this.analysis.classList.contains("is-open")));
+                },
+
+                resetAnswer() {
+                    if (!this.state.template) {
+                        return;
+                    }
+                    if (this.state.difficulty === "easy") {
+                        const inputs = this.getEasyInputs();
+                        Object.values(inputs).forEach((input) => {
+                            if (input) {
+                                input.value = "";
+                                input.classList.remove("is-invalid");
+                            }
+                        });
+                    } else {
+                        this.hardInput.value = "";
+                        this.hardInput.classList.remove("is-invalid");
+                    }
+                    hideFeedback(this.feedback);
+                },
+
+                nextQuestion(animate) {
+                    if (this.busy) {
+                        return;
+                    }
+                    this.walkthrough.stopAuto();
+                    if (this.analysis.classList.contains("is-open")) {
+                        this.closeAnalysis();
+                    }
+                    const apply = () => {
+                        this.renderQuestion();
+                    };
+                    if (animate) {
+                        this.busy = true;
+                        const started = swapContent(this.qbody, apply, () => {
+                            this.busy = false;
+                        });
+                        if (!started) {
+                            this.busy = false;
+                        }
+                    } else {
+                        apply();
+                    }
+                },
+
+                toggleHint() {
+                    const hint = qs("#m4-hint");
+                    const button = qs("#m4-hint-btn");
+                    const open = !hint.classList.contains("is-open");
+                    setCollapse(hint, open);
+                    button.setAttribute("aria-expanded", String(open));
+                    button.innerHTML = `<span class="chev" aria-hidden="true">›</span><span>${open ? "收起提示" : "看提示"}</span>`;
+                },
+
+                toggleAnalysis() {
+                    const open = !this.analysis.classList.contains("is-open");
+                    if (open) {
+                        this.walkthrough.setConfig(this.walkthroughConfig());
+                        this.walkthrough.reset();
+                        setCollapse(this.analysis, true);
+                        this.analysisButton.innerHTML = '收起答案解析 <span class="chev" aria-hidden="true">⌄</span>';
+                    } else {
+                        this.walkthrough.stopAuto();
+                        setCollapse(this.analysis, false);
+                        this.analysisButton.innerHTML = '查看答案解析 <span class="chev" aria-hidden="true">⌄</span>';
+                    }
+                    this.analysisButton.setAttribute("aria-expanded", String(open));
+                },
+
+                closeAnalysis() {
+                    if (!this.analysis) {
+                        return;
+                    }
+                    this.walkthrough.stopAuto();
+                    setCollapse(this.analysis, false);
+                    if (this.analysisButton) {
+                        this.analysisButton.setAttribute("aria-expanded", "false");
+                    }
+                },
+
+                runExample() {
+                    const template = this.state.template;
+                    if (!template) {
+                        return;
+                    }
+                    const output = qs("#m4-run-output");
+                    const result = runPrintCall(qs("#m4-run-input").value, template);
+                    output.hidden = false;
+                    output.className = "run-output";
+                    if (!result.ok) {
+                        output.classList.add("is-error");
+                        output.textContent = result.message;
+                    } else {
+                        output.innerHTML = `print 输出：<strong>${result.value}</strong>`;
+                    }
+                    restartAnimation(output, "is-showing");
+                },
+
+                stopAuto() {
+                    if (this.walkthrough) {
+                        this.walkthrough.stopAuto();
+                    }
+                }
+            };
+
+            /* ========================================================
+               08. 视图路由
+               ======================================================== */
+            const Router = {
+                views: {},
+                switching: false,
+
+                init() {
+                    this.views = {
+                        home: qs("#view-home"),
+                        module1: qs("#view-module1"),
+                        module2: qs("#view-module2"),
+                        module3: qs("#view-module3"),
+                        module4: qs("#view-module4")
+                    };
+                    document.addEventListener("click", (event) => {
+                        const trigger = event.target.closest("[data-view]");
+                        if (!trigger) {
+                            return;
+                        }
+                        this.show(trigger.dataset.view);
+                    });
+                },
+
+                show(name) {
+                    const target = this.views[name];
+                    if (!target || this.switching) {
+                        return;
+                    }
+                    const current = qs(".view.is-active");
+                    if (current === target) {
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        return;
+                    }
+                    walkthroughs.forEach((walkthrough) => walkthrough.stopAuto());
+                    this.switching = true;
+                    window.scrollTo({ top: 0, behavior: "auto" });
+
+                    const enter = () => {
+                        target.classList.remove("is-leaving");
+                        target.classList.add("is-active");
+                        this.switching = false;
+                        window.setTimeout(() => {
+                            const heading = qs("h1, h2", target);
+                            if (heading) {
+                                heading.setAttribute("tabindex", "-1");
+                                heading.focus({ preventScroll: true });
+                            }
+                        }, 120);
+                    };
+
+                    if (current) {
+                        current.classList.add("is-leaving");
+                        current.classList.remove("is-active");
+                        window.setTimeout(() => {
+                            current.classList.remove("is-leaving");
+                            enter();
+                        }, 225);
+                    } else {
+                        enter();
+                    }
+                }
+            };
+
+            /* ========================================================
+               09. 启动
+               ======================================================== */
+            function boot() {
+                ModuleOne.init();
+                ModuleTwo.init();
+                ModuleThree.init();
+                ModuleFour.init();
+                Router.init();
+
+                document.addEventListener("visibilitychange", () => {
+                    if (document.hidden) {
+                        walkthroughs.forEach((walkthrough) => walkthrough.stopAuto());
+                    }
+                });
+            }
+
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", boot);
+            } else {
+                boot();
+            }
+        })();
+    </script>
+</body>
+</html>
